@@ -18,7 +18,7 @@ public final class AntiBlockStrategies {
     public static final String ID_JAVA_TLS_SPLIT = "java_tls_split";
 
     private static final String[] BASE_PREFIX = new String[] {
-            "ciadpi", "-i", "127.0.0.1", "-N", "-U", "-c", "256", "-T", "3", "-W", "2:3:0"
+            "ciadpi", "-i", "127.0.0.1", "-N", "-U", "-c", "256", "-T", "5:65536", "-W", "3:2:65536"
     };
 
     public static final class Strategy {
@@ -61,16 +61,75 @@ public final class AntiBlockStrategies {
                     "Smart Multi-Chain (Auto)",
                     true,
                     new String[] {
-                            "-o1", "-At,r,s,c", "-r1+s", "-d1",
-                            "-At,r,s,c", "-n", "ya.ru", "-Qr", "-f-1", "-t6", "-r1+s",
-                            "-At,r,s,c", "-q1", "-s4", "-r3+s"
+                            "-o1", "-r1+s", "-At,r,s,c",
+                            "-d1", "-s1+s", "-d3+s", "-s6+s", "-d9+s", "-s12+s", "-d15+s", "-s20+s", "-d25+s", "-s30+s",
+                            "-At,r,s,c", "-f-1", "-t4", "-n", "ya.ru", "-Qr", "-r1+s",
+                            "-At,r,s,c", "-q1+s", "-s1+sm", "-d3+sm", "-r1+s"
                     }
             ),
             new Strategy(
-                    "disorder_tlsrec",
-                    "Disorder + TLS Record Split",
+                    "ggc_split_host",
+                    "Split-Host GGC Video + Web",
                     true,
-                    new String[] { "-d1", "-d3:5:3+s", "-r1+s" }
+                    new String[] {
+                            "-H", ":googlevideo.com", "-d1", "-s1+s", "-d3+s", "-s6+s", "-d9+s", "-s12+s", "-d15+s", "-s20+s", "-r1+s",
+                            "-At,r,s,c", "-H", ":googlevideo.com", "-o1", "-r1+s",
+                            "-An", "-o1", "-At,r,s,c", "-n", "ya.ru", "-Qr", "-f-1", "-t5", "-r1+s"
+                    }
+            ),
+            new Strategy(
+                    "deep_disorder",
+                    "Full Hello Disorder Cascade",
+                    true,
+                    new String[] { "-d1", "-s1+s", "-d3+s", "-s6+s", "-d9+s", "-s12+s", "-d15+s", "-s20+s", "-s25+s", "-s30+s", "-s35+s" }
+            ),
+            new Strategy(
+                    "oob_tlsrec",
+                    "OOB + TLS Record + HTTP Mod",
+                    true,
+                    new String[] { "-o1", "-r1+s", "-Mh,d,r" }
+            ),
+            new Strategy(
+                    "double_disorder",
+                    "Double Disorder (SNI)",
+                    true,
+                    new String[] { "-d1", "-d1+s" }
+            ),
+            new Strategy(
+                    "tlsrec_split",
+                    "Multi TLS Record Split",
+                    true,
+                    new String[] { "-r1+s", "-s1+s", "-r5+s" }
+            ),
+            new Strategy(
+                    "disoob_sni",
+                    "DisOOB at SNI",
+                    true,
+                    new String[] { "-q1+s" }
+            ),
+            new Strategy(
+                    "mid_sni_disorder",
+                    "Middle of SNI + Disorder",
+                    true,
+                    new String[] { "-s1+sm", "-d3+sm", "-r1+s" }
+            ),
+            new Strategy(
+                    "fake_ttl3_yaru",
+                    "Low-TTL 3 Fake (ya.ru) + TLSRec",
+                    true,
+                    new String[] { "-f-1", "-t3", "-n", "ya.ru", "-Qr", "-r1+s", "-d1+sm" }
+            ),
+            new Strategy(
+                    "fake_ttl4_google",
+                    "Low-TTL 4 Fake (google.com) + Split",
+                    true,
+                    new String[] { "-f1+s", "-t4", "-n", "google.com", "-Qr" }
+            ),
+            new Strategy(
+                    "fake_ttl5_vk",
+                    "Fake SNI (vk.com) + TTL 5 + Auto",
+                    true,
+                    new String[] { "-n", "vk.com", "-Qr", "-s1+sm", "-f-1", "-t5", "-At,r,s,c", "-d1", "-s3+s", "-s5+s" }
             ),
             new Strategy(
                     "oob_multisplit",
@@ -79,52 +138,10 @@ public final class AntiBlockStrategies {
                     new String[] { "-o1", "-At,r,s,c", "-s1", "-s5+s", "-s10+s", "-s15+s", "-s20+s", "-r1+s" }
             ),
             new Strategy(
-                    "fake_yaru_tlsrec",
-                    "Fake SNI (ya.ru) + TLSRec + Disorder",
-                    true,
-                    new String[] { "-n", "ya.ru", "-Qr", "-f-1", "-t6", "-r1+s", "-d1+sm" }
-            ),
-            new Strategy(
-                    "fake_vk_split",
-                    "Fake SNI (vk.com) + Low TTL + Split",
-                    true,
-                    new String[] { "-n", "vk.com", "-Qr", "-s1+sm", "-f-204", "-t5", "-At,r,s,c", "-d1", "-s3+s", "-s5+s" }
-            ),
-            new Strategy(
-                    "disoob_multisplit",
-                    "DisOOB + Multi-Split + HTTP Mod",
-                    true,
-                    new String[] { "-q2", "-s4", "-s3+s", "-r3+s", "-s5+s", "-s6+s", "-s7+s", "-s9+s", "-Mh,d,r" }
-            ),
-            new Strategy(
-                    "deep_disorder",
-                    "Deep Disorder Cascade (Beeline/MTS)",
-                    true,
-                    new String[] { "-d1", "-s1+s", "-d3+s", "-s6+s", "-s9+s", "-s12+s", "-s15+s", "-s20+s", "-s25+s", "-s30+s", "-s35+s" }
-            ),
-            new Strategy(
-                    "disoob_fake_ttl6",
-                    "DisOOB + OOB + Fake SNI (ya.ru)",
-                    true,
-                    new String[] { "-q1+s", "-o5+s", "-s14+s", "-s29+s", "-s30+s", "-f-1", "-n", "ya.ru", "-Qr", "-t6" }
-            ),
-            new Strategy(
-                    "oob_rev_fake",
-                    "OOB Reverse TLSRec + Fake",
-                    true,
-                    new String[] { "-o1", "-r1+se", "-At,r,s,c", "-d1", "-n", "ya.ru", "-Qr", "-f-1", "-t5" }
-            ),
-            new Strategy(
                     "smallbuf_antithrottle",
                     "Small Buffer + DisOOB + Fake (rutube)",
                     true,
-                    new String[] { "-b", "1024", "-s1", "-q1", "-At,r,s,c", "-f-1", "-n", "rutube.ru", "-Qr", "-t6", "-r1+sm" }
-            ),
-            new Strategy(
-                    "aggressive_ttl4",
-                    "Aggressive Fake + Disorder + TTL 4",
-                    true,
-                    new String[] { "-d1", "-s1+s", "-o2+s", "-r1+s", "-e", "1", "-m", "1", "-f-1", "-n", "ya.ru", "-Qr", "-t4" }
+                    new String[] { "-b", "1024", "-s1", "-q1", "-At,r,s,c", "-f-1", "-n", "rutube.ru", "-Qr", "-t4", "-r1+sm" }
             ),
             new Strategy(
                     ID_JAVA_TLS_SPLIT,

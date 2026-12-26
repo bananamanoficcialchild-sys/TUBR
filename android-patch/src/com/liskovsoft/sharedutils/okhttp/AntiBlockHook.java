@@ -172,6 +172,7 @@ public final class AntiBlockHook {
 
     public static void configureMediaBuilder(OkHttpClient.Builder builder) {
         builder.socketFactory = SOCKET_FACTORY;
+        builder.writeTimeout(15, TimeUnit.SECONDS);
         builder.addInterceptor(new AntiBlockMediaTimeoutInterceptor());
     }
 
@@ -185,7 +186,7 @@ public final class AntiBlockHook {
             if (sEnabled) {
                 return chain
                         .withConnectTimeout(15, TimeUnit.SECONDS)
-                        .withReadTimeout(15, TimeUnit.SECONDS)
+                        .withReadTimeout(20, TimeUnit.SECONDS)
                         .proceed(chain.request());
             }
             return chain.proceed(chain.request());

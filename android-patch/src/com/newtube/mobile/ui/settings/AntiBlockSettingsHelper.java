@@ -107,10 +107,10 @@ public final class AntiBlockSettingsHelper {
                 .setTitle(s.strategyPickerTitle)
                 .setItems(labels, (dialog, which) -> {
                     if (which == 0) {
-                        runProbeAndApply(uiContext, null, true);
+                        runProbeAndApply(uiContext, null, true, true);
                     } else {
                         AntiBlockStrategies.Strategy chosen = strategies.get(which - 1);
-                        runProbeAndApply(uiContext, chosen.id, false);
+                        runProbeAndApply(uiContext, chosen.id, false, false);
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -132,10 +132,14 @@ public final class AntiBlockSettingsHelper {
             AntiBlockPrefs.apply(context, false);
         }
 
-        runProbeAndApply(context, null, true);
+        runProbeAndApply(context, null, true, false);
     }
 
-    private static void runProbeAndApply(final Context context, final String fixedStrategyId, final boolean autoScanAll) {
+    private static void runProbeAndApply(
+            final Context context,
+            final String fixedStrategyId,
+            final boolean autoScanAll,
+            final boolean forceScanAll) {
         final Context dialogCtx = resolveUiContext(context);
         if (dialogCtx == null) {
             return;
@@ -222,7 +226,7 @@ public final class AntiBlockSettingsHelper {
         };
 
         if (autoScanAll) {
-            AntiBlockTester.testAllStrategiesAsync(AntiBlockPrefs.getStrategyId(dialogCtx), progressCb, completeCb);
+            AntiBlockTester.testAllStrategiesAsync(AntiBlockPrefs.getStrategyId(dialogCtx), forceScanAll, progressCb, completeCb);
         } else {
             AntiBlockTester.testSingleStrategyAsync(fixedStrategyId, progressCb, completeCb);
         }

@@ -225,7 +225,7 @@ def main():
     adb("shell", "input", "tap", str(cx), str(cy))
 
     outcome = None
-    for sec in range(1, 45):
+    for sec in range(1, 75):
         time.sleep(1.0)
         check_logcat_clean(pkg, f"anti-block probe +{sec}s")
         ui = dump_ui()
