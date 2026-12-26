@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.1'
+        default: 'v1.0.2'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -144,7 +144,14 @@ jobs:
           for abi in abis:
               so = f"lib/{abi}/libciadpi.so"
               assert so in names, f"Missing {so} in {path}"
-          print(f"[OK] Verified libciadpi.so present for {abis} in {path}")
+          for req in (
+              "res/drawable/ic_launcher_foreground_gold.xml",
+              "res/drawable/ic_launcher_foreground_sunset.xml",
+              "res/drawable/ic_launcher_foreground_google.xml",
+              "res/drawable-v31/ic_launcher_foreground_wallpaper.xml",
+          ):
+              assert req in names, f"Missing themed icon {req} in {path}"
+          print(f"[OK] Verified libciadpi.so ({abis}) + themed T launcher icons in {path}")
           PY
           done
           ls -lh "$RUNNER_TEMP/out"
@@ -159,7 +166,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -171,7 +178,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -221,10 +228,10 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Anti-block is now right at the top of Settings (Connection & bypass) — no more digging into Advanced -> Network.",
-                  "Smart auto-suggest: if YouTube is slow or failing AND your IP is Russian (or Russian SIM fallback when GeoIP is unreachable), TUBR gently offers a one-tap prompt to turn on Anti-block (with Not now / Don't ask again).",
-                  "Healthy connections and non-Russian IPs are never interrupted (at most one check per app launch, zero GeoIP calls when YouTube loads fast).",
-                  "Signed with TUBR's permanent release key — installs smoothly right over TUBR v1.0.0 and stays side-by-side next to NewTube v1.17.35."
+                  "New ultra-minimalist Red 'T' TUBR logo on pure white — clean single geometric monogram with smooth rounded corners.",
+                  "Adapts automatically to every theme: YouTube Classic Red, Gold, Sunset, Rose, Emerald, Ocean, Purple, Dynamic Wallpaper (Material You), and Google 4-color, plus Android 13+ monochrome themed icons.",
+                  "Keeps top-level Anti-block in Settings, smart Russian IP + slow/failing connection auto-suggest, embedded libciadpi.so + Encrypted DoH, and gated antiBlockHash updates.",
+                  "Signed with TUBR's permanent release key — installs smoothly right over TUBR v1.0.1 and stays side-by-side next to NewTube v1.17.35."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -247,7 +254,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -278,11 +285,10 @@ jobs:
           else
             NOTES="$(cat <<EOF
           ### What's New in **TUBR \`$VER\`**
-          - **Anti-block right at the top of Settings:** Added a **Connection & bypass** section directly on the main **Settings** screen (still also available in Settings → Advanced → Network).
-          - **Smart Russian IP + Slow/Failing Connection Auto-Suggest:** When YouTube is failing or very slow AND your IP is in Russia (with a RU SIM fallback if GeoIP is also blocked), TUBR gently offers a one-tap prompt to turn on Anti-block (**Turn on Anti-block** / **Not now** snoozed 6 hours / **Don't ask again**).
-            - Never bothers you when YouTube loads normally (zero GeoIP calls on healthy networks) or on non-Russian IPs.
-            - Runs at most once per app launch in the background.
-          - **Seamless in-place upgrade:** Signed with the exact same permanent TUBR key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) — installs right over \`TUBR v1.0.0\` and stays side-by-side next to NewTube \`v1.17.35\`.
+          - **Ultra-minimalist Red "T" logo:** Clean single geometric monogram on pure white with crisp rounded corners and concave neck fillets.
+          - **Adapts to every theme automatically:** Switch themes in Settings and the **T** icon transforms across **YouTube Classic Red**, **Gold**, **Sunset**, **Rose**, **Emerald**, **Ocean**, **Purple**, **Dynamic Wallpaper (Android 12+ Material You accent gradient)**, and **Google 4-color**, plus **Android 13+ monochrome** themed icons.
+          - **Everything from \`v1.0.1\` preserved:** Top-level Anti-block right in Settings, smart Russian IP + slow/failing connection auto-suggest, embedded native \`libciadpi.so\`, Encrypted DoH, and gated \`antiBlockHash\` updates.
+          - **Seamless in-place upgrade:** Signed with the exact same permanent TUBR key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) — installs right over \`TUBR v1.0.1\` and stays side-by-side next to NewTube \`v1.17.35\`.
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
@@ -290,7 +296,8 @@ jobs:
 
           ### Verified Before Release
           - All 9 unit & host \`libciadpi.so\` loopback tests passed.
-          - **Live Android emulator E2E passed:** installed NewTube \`v1.17.35\`, installed \`TUBR v1.0.0\`, upgraded in-place to \`TUBR $VER\`, confirmed **Anti-block** appears right on the top-level Settings screen (no digging into Advanced), live probe + \`NativeCiadpi\` start/stop passed, zero crashes.
+          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\` checks, and themed **T** icon presence checks.
+          - **Live Android emulator E2E passed:** installed NewTube \`v1.17.35\`, installed \`TUBR v1.0.1\`, upgraded in-place to \`TUBR $VER\`, confirmed top-level Anti-block + \`NativeCiadpi\` start/stop, zero crashes.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

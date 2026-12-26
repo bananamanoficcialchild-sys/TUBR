@@ -268,14 +268,28 @@ def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, bran
         f.write(arrays)
     print(f"  [rebrand] update_urls -> {update_repo} ({update_json})")
 
-    # 4. Minimalist TUBR adaptive icon VectorDrawables + legacy PNG densities.
+    # 4. Minimalist Red "T" adaptive icon VectorDrawables (all 9 themes + monochrome + v31) + legacy PNG densities.
     if branding_dir:
         drawable_src = os.path.join(branding_dir, "drawable")
         drawable_dst = os.path.join(unpacked, "res", "drawable")
-        for xml_name in ("ic_launcher_background.xml", "ic_launcher_foreground.xml", "ic_launcher_monochrome.xml"):
-            src = os.path.join(drawable_src, xml_name)
-            assert os.path.isfile(src), f"Missing branding drawable: {src}"
-            shutil.copy2(src, os.path.join(drawable_dst, xml_name))
+        replaced_xmls = 0
+        for fn in sorted(os.listdir(drawable_src)):
+            if fn.endswith(".xml"):
+                shutil.copy2(os.path.join(drawable_src, fn), os.path.join(drawable_dst, fn))
+                replaced_xmls += 1
+        assert replaced_xmls >= 11, f"Expected >= 11 branding drawable XMLs, got {replaced_xmls}"
+
+        v31_src = os.path.join(branding_dir, "drawable-v31")
+        v31_dst = os.path.join(unpacked, "res", "drawable-v31")
+        replaced_v31 = 0
+        if os.path.isdir(v31_src):
+            os.makedirs(v31_dst, exist_ok=True)
+            for fn in sorted(os.listdir(v31_src)):
+                if fn.endswith(".xml"):
+                    shutil.copy2(os.path.join(v31_src, fn), os.path.join(v31_dst, fn))
+                    replaced_v31 += 1
+        assert replaced_v31 >= 1, f"Expected >= 1 branding drawable-v31 XML, got {replaced_v31}"
+
         replaced_pngs = 0
         for density in ("mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"):
             src = os.path.join(branding_dir, density, "app_icon.png")
@@ -286,7 +300,7 @@ def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, bran
                     shutil.copy2(src, os.path.join(dst_dir, "app_icon.png"))
                     replaced_pngs += 1
         assert replaced_pngs >= 5, f"Expected to replace at least 5 mipmap app_icon.png files, got {replaced_pngs}"
-        print(f"  [rebrand] Applied minimalist TUBR adaptive icon + {replaced_pngs} legacy PNG densities")
+        print(f"  [rebrand] Applied minimalist TUBR T logo ({replaced_xmls} drawable XMLs, {replaced_v31} v31 XML, {replaced_pngs} PNGs)")
 
 
 def bump_version(unpacked, version_code, version_name):
