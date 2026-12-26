@@ -11,8 +11,7 @@ import android.graphics.Shader;
  * the legacy YouTube play-button pill emblem and concentric mini-pill wave.
  */
 public final class TubrLaunchLogoHelper {
-    private static final int GREEN_T_LIGHT = 0xFF16A34A;
-    private static final int GREEN_T_DARK = 0xFF22C55E;
+    private static final int RED_T = 0xFFFF0000;
     private static final int GOLD_T = 0xFFC5961B;
 
     private TubrLaunchLogoHelper() {
@@ -73,7 +72,7 @@ public final class TubrLaunchLogoHelper {
 
     public static int resolveAccentColor(int paletteId, int accentPrimary, boolean isLightTheme) {
         if (paletteId == 0) {
-            return isLightTheme ? GREEN_T_LIGHT : GREEN_T_DARK;
+            return RED_T;
         }
         if (paletteId == 1) {
             return GOLD_T;

@@ -509,70 +509,6 @@ def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, bran
         print(f"  [rebrand] Applied minimalist TUBR T logo ({replaced_xmls} drawable XMLs, {replaced_v31} v31 XML, {replaced_pngs} PNGs)")
 
 
-def rebrand_default_green_accents(unpacked):
-    # 1. Light mode default accent colors (res/values/colors.xml)
-    light_colors = {
-        "mobile_color_primary": "#16a34a",
-        "mobile_color_primary_dark": "#15803d",
-        "mobile_color_progress": "#16a34a",
-        "mobile_color_link": "#15803d",
-        "mobile_color_cast_active": "#16a34a",
-    }
-    dark_colors = {
-        "mobile_color_primary": "#22c55e",
-        "mobile_color_primary_dark": "#15803d",
-        "mobile_color_progress": "#22c55e",
-        "mobile_color_link": "#4ade80",
-        "mobile_color_cast_active": "#22c55e",
-    }
-    for rel, mapping in (
-        (os.path.join("res", "values", "colors.xml"), light_colors),
-        (os.path.join("res", "values-night", "colors.xml"), dark_colors),
-    ):
-        p = os.path.join(unpacked, rel)
-        with open(p, "r", encoding="utf-8") as f:
-            txt = f.read()
-        for key, hex_val in mapping.items():
-            txt, n = re.subn(
-                rf'(<color name="{re.escape(key)}">)[^<]*(</color>)',
-                rf"\g<1>{hex_val}\g<2>",
-                txt,
-                count=1,
-            )
-            assert n == 1, f"Failed to update {key} in {rel} (n={n})"
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(txt)
-
-    # 2. Update default PALETTE_NEWTUBE (id=0) in AccentTheme.smali ONLY — keep all 8 other themes untouched!
-    accent_smali = find_single(unpacked, "com/newtube/mobile/ui/common/AccentTheme.smali")
-    with open(accent_smali, "r", encoding="utf-8") as f:
-        s = f.read()
-    smali_repls = [
-        (
-            'const-string v4, "Signature crimson glass & neutral chrome"',
-            'const-string v4, "Signature Tubr green & neutral chrome"',
-        ),
-        ("const v5, -0x1fffdc", "const v5, -0xe95cb6"),   # 0xFF16A34A
-        ("const v6, -0xe1be", "const v6, -0xb52180"),     # 0xFF4ADE80
-        ("const v7, -0x7dffec", "const v7, -0xea7fc3"),   # 0xFF15803D
-        ("const/16 v8, -0x1712", "const v8, -0x230319"),  # 0xFFDCFCE7 (must use const, not const/16!)
-        ("const v9, -0xfcfefc", "const v9, -0xf9edf5"),   # 0xFF06120B
-    ]
-    for old, new in smali_repls:
-        cnt = s.count(old)
-        assert cnt == 1, f"Expected 1 occurrence of {old!r} in AccentTheme.smali, found {cnt}"
-        s = s.replace(old, new, 1)
-    with open(accent_smali, "w", encoding="utf-8") as f:
-        f.write(s)
-
-    # 3. Verify all 8 alternate theme overlays remain intact in res/values/styles.xml.
-    styles_txt = open(os.path.join(unpacked, "res", "values", "styles.xml"), "r", encoding="utf-8").read()
-    for theme in ("Gold", "Purple", "Ocean", "Emerald", "Rose", "Sunset", "Wallpaper", "Google"):
-        style_name = f'name="ThemeOverlay.NewTube.Accent.{theme}"'
-        assert style_name in styles_txt, f"Missing preserved theme overlay {style_name} in styles.xml!"
-    print("  [theme] Switched default Tubr accents to Green (#16a34a/#22c55e); preserved all 9 themes.")
-
-
 def _escape_android_xml(val):
     s = val.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     s = s.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"')
@@ -831,7 +767,6 @@ def main():
             args.branding_dir,
         )
         rebrand_smali_ui_strings(unpacked, args.app_name)
-        rebrand_default_green_accents(unpacked)
         inject_locales(unpacked, args.locales_dir)
         inject_settings_i18n(unpacked, args.settings_i18n_dir)
 
