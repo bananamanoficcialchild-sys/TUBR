@@ -11,6 +11,5 @@ public interface Interceptor {
         Response proceed(Request request) throws IOException;
         Chain withConnectTimeout(int timeout, TimeUnit unit);
         Chain withReadTimeout(int timeout, TimeUnit unit);
-        Chain withWriteTimeout(int timeout, TimeUnit unit);
     }
 }

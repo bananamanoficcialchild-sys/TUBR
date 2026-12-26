@@ -186,7 +186,6 @@ public final class AntiBlockHook {
                 return chain
                         .withConnectTimeout(15, TimeUnit.SECONDS)
                         .withReadTimeout(15, TimeUnit.SECONDS)
-                        .withWriteTimeout(15, TimeUnit.SECONDS)
                         .proceed(chain.request());
             }
             return chain.proceed(chain.request());

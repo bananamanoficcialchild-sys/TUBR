@@ -261,6 +261,18 @@ def main():
             + "\n".join(l for l in log_on.splitlines() if "AntiBlock" in l or "ciadpi" in l.lower())
         )
         print("[OK] Confirmed NativeCiadpi started on 127.0.0.1 in logcat!")
+        print("[6b/8] Launching a real video with Anti-block ON to verify zero playback-launch crashes...")
+        adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
+            "-d", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "-p", pkg, check=False)
+        time.sleep(6.0)
+        pid_vid = adb("shell", "pidof", pkg, check=False).stdout.strip()
+        assert pid_vid, "App crashed immediately after launching a video with Anti-block ON!"
+        check_logcat_clean(pkg, "video launch with anti-block ON")
+        print(f"[OK] Video launch survived cleanly with Anti-block ON (pid={pid_vid})!")
+        adb("shell", "am", "start", "-W", "-n", settings_act)
+        time.sleep(2.5)
+        check_logcat_clean(pkg, "reopen settings after video")
+
         print("[7/7] Toggling Anti-block back OFF and verifying persistence...")
         root2, ab_node2 = find_with_scroll("Anti-block", max_scrolls=2)
         cx, cy = parse_bounds(ab_node2.attrib.get("bounds"))
