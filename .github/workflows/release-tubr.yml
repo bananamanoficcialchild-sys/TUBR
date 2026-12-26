@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.2'
+        default: 'v1.0.3'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.3' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -120,7 +120,7 @@ jobs:
               --native-libs "$RUNNER_TEMP/native-out/jniLibs" \
               --branding-dir "android-patch/tubr-branding" \
               --package-name "io.github.bananamanoficcialchild.tubr" \
-              --app-name "TUBR" \
+              --app-name "Tubr" \
               --update-repo "bananamanoficcialchild-sys/TUBR" \
               --update-json-name "tubr.json" \
               --apktool "$RUNNER_TEMP/apktool.jar" \
@@ -133,7 +133,7 @@ jobs:
             BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$OUT")"
             echo "$BADGING" | grep -E "^(package:|application-label:|application-icon-160:)"
             echo "$BADGING" | grep -q "package: name='io.github.bananamanoficcialchild.tubr'"
-            echo "$BADGING" | grep -q "application-label:'TUBR'"
+            echo "$BADGING" | grep -q "application-label:'Tubr'"
             python3 - "$OUT" <<'PY'
           import sys, zipfile
           path = sys.argv[1]
@@ -149,9 +149,13 @@ jobs:
               "res/drawable/ic_launcher_foreground_sunset.xml",
               "res/drawable/ic_launcher_foreground_google.xml",
               "res/drawable-v31/ic_launcher_foreground_wallpaper.xml",
+              "res/drawable/ic_mobile_top_bar_logo.xml",
+              "res/drawable/ic_mobile_top_bar_logo_google.xml",
+              "res/drawable/ic_mobile_top_bar_music_logo.xml",
+              "res/drawable/ic_mobile_top_bar_music_logo_google.xml",
           ):
               assert req in names, f"Missing themed icon {req} in {path}"
-          print(f"[OK] Verified libciadpi.so ({abis}) + themed T launcher icons in {path}")
+          print(f"[OK] Verified libciadpi.so ({abis}) + themed T launcher & top-bar logos in {path}")
           PY
           done
           ls -lh "$RUNNER_TEMP/out"
@@ -166,7 +170,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.3' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -174,11 +178,11 @@ jobs:
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            python3 -c 'import os, subprocess; bver = os.environ["BASE_TAG"].lstrip("v"); ver = os.environ["NEW_TAG"].lstrip("v"); maj, mn, pt = [int(x) for x in ver.split(".")]; code = str(maj * 10000 + mn * 100 + pt); tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk"); orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk"); prev = os.environ.get("PREV_TUBR_X86", "").strip(); cmd = ["python3", "android-patch/emulator_e2e.py", "--apk", tubr, "--pkg", "io.github.bananamanoficcialchild.tubr", "--expected-label", "TUBR", "--expected-version-code", code, "--expected-version-name", ver, "--coexist-apk", orig] + (["--upgrade-from-apk", prev] if prev and os.path.isfile(prev) else []); subprocess.run(cmd, check=True)'
+            python3 -c 'import os, subprocess; bver = os.environ["BASE_TAG"].lstrip("v"); ver = os.environ["NEW_TAG"].lstrip("v"); maj, mn, pt = [int(x) for x in ver.split(".")]; code = str(maj * 10000 + mn * 100 + pt); tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk"); orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk"); prev = os.environ.get("PREV_TUBR_X86", "").strip(); cmd = ["python3", "android-patch/emulator_e2e.py", "--apk", tubr, "--pkg", "io.github.bananamanoficcialchild.tubr", "--expected-label", "Tubr", "--expected-version-code", code, "--expected-version-name", ver, "--coexist-apk", orig] + (["--upgrade-from-apk", prev] if prev and os.path.isfile(prev) else []); subprocess.run(cmd, check=True)'
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.3' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -228,10 +232,10 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "New ultra-minimalist Red 'T' TUBR logo on pure white — clean single geometric monogram with smooth rounded corners.",
-                  "Adapts automatically to every theme: YouTube Classic Red, Gold, Sunset, Rose, Emerald, Ocean, Purple, Dynamic Wallpaper (Material You), and Google 4-color, plus Android 13+ monochrome themed icons.",
-                  "Keeps top-level Anti-block in Settings, smart Russian IP + slow/failing connection auto-suggest, embedded libciadpi.so + Encrypted DoH, and gated antiBlockHash updates.",
-                  "Signed with TUBR's permanent release key — installs smoothly right over TUBR v1.0.1 and stays side-by-side next to NewTube v1.17.35."
+                  "Complete in-app Tubr rebrand: replaced the top bar YouTube play-box logo, Music mode logo, and Google-themed top bar logo with the minimalist theme-adaptive T monogram.",
+                  "Replaced the launch/splash animation emblem and concentric mini-logo wave with the minimalist theme-adaptive T monogram.",
+                  "Replaced every visible 'NewTube' reference with 'Tubr' across all app languages (English, Russian, Spanish, Romanian, Chinese), Settings, About links, theme name, downloads folder, and update dialogs.",
+                  "Signed with TUBR's permanent release key — installs smoothly right over TUBR v1.0.2 and stays side-by-side next to NewTube v1.17.35."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -254,7 +258,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.2' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.3' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -284,20 +288,21 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **TUBR \`$VER\`**
-          - **Ultra-minimalist Red "T" logo:** Clean single geometric monogram on pure white with crisp rounded corners and concave neck fillets.
-          - **Adapts to every theme automatically:** Switch themes in Settings and the **T** icon transforms across **YouTube Classic Red**, **Gold**, **Sunset**, **Rose**, **Emerald**, **Ocean**, **Purple**, **Dynamic Wallpaper (Android 12+ Material You accent gradient)**, and **Google 4-color**, plus **Android 13+ monochrome** themed icons.
-          - **Everything from \`v1.0.1\` preserved:** Top-level Anti-block right in Settings, smart Russian IP + slow/failing connection auto-suggest, embedded native \`libciadpi.so\`, Encrypted DoH, and gated \`antiBlockHash\` updates.
-          - **Seamless in-place upgrade:** Signed with the exact same permanent TUBR key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) — installs right over \`TUBR v1.0.1\` and stays side-by-side next to NewTube \`v1.17.35\`.
+          ### What's New in **Tubr \`$VER\`**
+          - **Full in-app T logo rebrand:** Replaced the top bar logo, Music mode logo, and Google 4-color top bar logo with the minimalist **T** monogram (adapts automatically to all 9 themes).
+          - **Launch/splash animation T logo:** Replaced the animated YouTube play-button pill and concentric mini-pill wave with the minimalist theme-adaptive **T** monogram.
+          - **Every visible "NewTube" replaced with "Tubr":** Updated app name, Settings, theme name, About links, messages, downloads folder, update messages, and all localized \`strings.xml\` files (English, Russian, Spanish, Romanian, Chinese) without touching any YouTube API URLs or streaming functionality.
+          - **Everything from \`v1.0.2\` preserved:** Minimalist Red **T** launcher icon across all 9 themes + monochrome, top-level Anti-block in Settings, smart Russian IP + slow/failing connection auto-suggest, embedded native \`libciadpi.so\`, Encrypted DoH, and gated \`antiBlockHash\` updates.
+          - **Seamless in-place upgrade:** Signed with the exact same permanent TUBR key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) — installs right over \`TUBR v1.0.2\` and stays side-by-side next to NewTube \`v1.17.35\`.
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All 9 unit & host \`libciadpi.so\` loopback tests passed.
-          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\` checks, and themed **T** icon presence checks.
-          - **Live Android emulator E2E passed:** installed NewTube \`v1.17.35\`, installed \`TUBR v1.0.1\`, upgraded in-place to \`TUBR $VER\`, confirmed top-level Anti-block + \`NativeCiadpi\` start/stop, zero crashes.
+          - All unit & host \`libciadpi.so\` loopback tests + branding XML checks passed.
+          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\` checks, themed **T** launcher icon checks, and top bar **T** logo checks.
+          - **Live Android emulator E2E passed:** installed NewTube \`v1.17.35\`, installed \`TUBR v1.0.2\`, upgraded in-place to \`Tubr $VER\`, confirmed zero leftover "NewTube" text on home & Settings, confirmed "Tubr" branding + top-level Anti-block + \`NativeCiadpi\` start/stop, zero crashes.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

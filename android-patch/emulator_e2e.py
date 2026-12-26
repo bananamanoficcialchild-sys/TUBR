@@ -192,17 +192,29 @@ def main():
     print(f"[OK] App running with PID={pid}")
     check_logcat_clean(pkg, "app launch")
 
+    home_root = dump_ui()
+    home_texts = find_all_texts(home_root)
+    home_descs = [n.attrib.get("content-desc", "").strip() for n in home_root.iter("node") if n.attrib.get("content-desc", "").strip()]
+    bad_home = [t for t in (home_texts + home_descs) if re.search(r"new\s*tube", t, re.I)]
+    assert not bad_home, f"Found leftover NewTube branding on home screen: {bad_home}"
+    print(f"[OK] Home screen clean of NewTube text (sample texts={home_texts[:10]})")
+
     print("[4/7] Opening MobileSettingsActivity...")
     adb("shell", "am", "start", "-W", "-n", settings_act)
     time.sleep(2.5)
     check_logcat_clean(pkg, "open settings")
 
-    print("[5/7] Verifying 'Anti-block' appears directly on the TOP-LEVEL Settings screen (no digging into Advanced!)...")
+    print("[5/7] Verifying 'Anti-block' appears directly on the TOP-LEVEL Settings screen (no digging into Advanced!) and branding says 'Tubr'...")
     root_top = dump_ui()
+    settings_texts = find_all_texts(root_top)
+    settings_descs = [n.attrib.get("content-desc", "").strip() for n in root_top.iter("node") if n.attrib.get("content-desc", "").strip()]
+    bad_settings = [t for t in (settings_texts + settings_descs) if re.search(r"new\s*tube", t, re.I)]
+    assert not bad_settings, f"Found leftover NewTube branding on Settings screen: {bad_settings}"
+    assert any("tubr" in t.lower() for t in settings_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {settings_texts[:30]}"
     ab_node = find_node_by_text(root_top, "Anti-block")
-    assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {find_all_texts(root_top)[:30]}"
+    assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {settings_texts[:30]}"
     root = root_top
-    print("[OK] Found 'Anti-block' right at the top of Settings without opening Advanced or scrolling!")
+    print("[OK] Found 'Anti-block' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
 
     print("[6/7] Testing live Anti-block toggle...")
     before = find_switch_checked_for_row(root, "Anti-block")

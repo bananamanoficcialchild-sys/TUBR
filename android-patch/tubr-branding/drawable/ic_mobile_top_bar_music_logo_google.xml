@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector android:height="30.0dp" android:width="30.0dp" android:viewportWidth="30.0" android:viewportHeight="30.0"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <group>
+        <clip-path android:pathData="M15,2A13,13 0 1,0 15,28A13,13 0 1,0 15,2Z" />
+        <path android:fillColor="#4285f4" android:pathData="M0,0h30v30h-30z" />
+        <path android:fillColor="@drawable/$ic_mobile_top_bar_music_logo_google__0" android:pathData="M0,0h30v30h-30z" />
+        <path android:fillColor="@drawable/$ic_mobile_top_bar_music_logo_google__1" android:pathData="M0,0h30v30h-30z" />
+        <path android:fillColor="@drawable/$ic_mobile_top_bar_music_logo_google__2" android:pathData="M0,0h30v30h-30z" />
+    </group>
+    <path android:fillColor="#ffffff" android:pathData="M15,5.4A9.6,9.6 0 1,0 15,24.6A9.6,9.6 0 1,0 15,5.4ZM15,7.0A8.0,8.0 0 1,1 15,23.0A8.0,8.0 0 1,1 15,7.0Z" android:fillType="evenOdd" />
+    <path android:fillColor="#ffffff" android:pathData="M10.48,9.8L19.52,9.8A0.88,0.88 0 0,1 20.4,10.68L20.4,11.75A0.88,0.88 0 0,1 19.52,12.63L17.02,12.63A0.59,0.59 0 0,0 16.43,13.22L16.43,19.72A0.88,0.88 0 0,1 15.55,20.6L14.45,20.6A0.88,0.88 0 0,1 13.57,19.72L13.57,13.22A0.59,0.59 0 0,0 12.98,12.63L10.48,12.63A0.88,0.88 0 0,1 9.6,11.75L9.6,10.68A0.88,0.88 0 0,1 10.48,9.8Z" />
+</vector>

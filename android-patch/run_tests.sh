@@ -32,3 +32,15 @@ echo "[tests] Running AntiBlockSelfTest..."
 java -Djava.library.path="$TMP_DIR/native/host" \
   -cp "$TMP_DIR/test:$TMP_DIR/classes:$TMP_DIR/stubs:$TMP_DIR/test-deps" \
   com.liskovsoft.sharedutils.okhttp.AntiBlockSelfTest
+
+echo "[tests] Validating TUBR branding drawable XMLs..."
+python3 - "$SCRIPT_DIR/tubr-branding" <<'PY'
+import glob, os, sys, xml.etree.ElementTree as ET
+root = sys.argv[1]
+xmls = sorted(glob.glob(os.path.join(root, "drawable*", "*.xml")))
+assert len(xmls) >= 16, f"Expected >= 16 branding XMLs, found {len(xmls)}: {xmls}"
+for p in xmls:
+    ET.parse(p)
+print(f"[OK] Parsed {len(xmls)} branding drawable XMLs cleanly.")
+PY
+

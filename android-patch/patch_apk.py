@@ -197,6 +197,161 @@ def hook_app_version_checker(unpacked):
     replace_method_region(path, "triggerFromJson(Lorg/json/JSONObject;)V", tx)
 
 
+def hook_launch_overlay(unpacked):
+    path = find_single(unpacked, "com/newtube/mobile/ui/common/LiquidGlassLaunchOverlay.smali")
+
+    def tx_hero(_body):
+        return (
+            "    .locals 13\n"
+            "\n"
+            "    move-object/from16 v0, p1\n"
+            "    move/from16 v1, p2\n"
+            "    move/from16 v2, p3\n"
+            "    move/from16 v3, p4\n"
+            "    move/from16 v4, p5\n"
+            "    move/from16 v5, p6\n"
+            "    move-object/from16 v11, p0\n"
+            "\n"
+            "    iget-object v9, v11, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->accentPalette:Lcom/newtube/mobile/ui/common/AccentTheme$Palette;\n"
+            "    iget v6, v9, Lcom/newtube/mobile/ui/common/AccentTheme$Palette;->id:I\n"
+            "    iget v7, v9, Lcom/newtube/mobile/ui/common/AccentTheme$Palette;->accentPrimary:I\n"
+            "    iget-boolean v8, v11, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->isLightTheme:Z\n"
+            "    iget-object v9, v11, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->heroBadgeShader:Landroid/graphics/LinearGradient;\n"
+            "    iget-object v10, v11, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->shaderMatrix:Landroid/graphics/Matrix;\n"
+            "    iget-object v12, v11, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->pillPath:Landroid/graphics/Path;\n"
+            "    iget-object v11, v11, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->pillFillPaint:Landroid/graphics/Paint;\n"
+            "\n"
+            "    invoke-static/range {v0 .. v12}, Lcom/newtube/mobile/ui/common/TubrLaunchLogoHelper;->drawHeroT(Landroid/graphics/Canvas;FFFFFIIZLandroid/graphics/Shader;Landroid/graphics/Matrix;Landroid/graphics/Paint;Landroid/graphics/Path;)V\n"
+            "\n"
+            "    return-void\n"
+        )
+
+    def tx_wave(_body):
+        return (
+            "    .locals 16\n"
+            "\n"
+            "    move-object/from16 v0, p1\n"
+            "    move/from16 v1, p2\n"
+            "    move/from16 v2, p3\n"
+            "    move/from16 v3, p4\n"
+            "    move/from16 v4, p5\n"
+            "    move/from16 v5, p6\n"
+            "    move/from16 v6, p7\n"
+            "    move/from16 v7, p8\n"
+            "    move/from16 v8, p9\n"
+            "    move-object/from16 v14, p0\n"
+            "\n"
+            "    iget v9, v14, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->density:F\n"
+            "    invoke-static {}, Lcom/newtube/mobile/ui/common/DevicePerformanceTier;->getLaunchRayScale()F\n"
+            "    move-result v10\n"
+            "    iget-boolean v11, v14, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->isLightTheme:Z\n"
+            "    iget-object v15, v14, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->accentPalette:Lcom/newtube/mobile/ui/common/AccentTheme$Palette;\n"
+            "    iget v12, v15, Lcom/newtube/mobile/ui/common/AccentTheme$Palette;->id:I\n"
+            "    iget v13, v15, Lcom/newtube/mobile/ui/common/AccentTheme$Palette;->accentPrimary:I\n"
+            "    iget-object v15, v14, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->miniTriPath:Landroid/graphics/Path;\n"
+            "    iget-object v14, v14, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->miniPillPaint:Landroid/graphics/Paint;\n"
+            "\n"
+            "    invoke-static/range {v0 .. v15}, Lcom/newtube/mobile/ui/common/TubrLaunchLogoHelper;->drawTinyTWave(Landroid/graphics/Canvas;IIFFFFFFFFZIILandroid/graphics/Paint;Landroid/graphics/Path;)I\n"
+            "    move-result v0\n"
+            "    move-object/from16 v1, p0\n"
+            "    iput v0, v1, Lcom/newtube/mobile/ui/common/LiquidGlassLaunchOverlay;->lastVisibleMiniLogoCount:I\n"
+            "\n"
+            "    return-void\n"
+        )
+
+    replace_method_region(path, "private drawHeroEmblem(Landroid/graphics/Canvas;FFFFFF)V", tx_hero)
+    replace_method_region(path, "private drawTinyLogoWave(Landroid/graphics/Canvas;IIFFFFFF)V", tx_wave)
+
+
+def rebrand_smali_ui_strings(unpacked, app_name):
+    replacements = [
+        (
+            "com/newtube/mobile/ui/common/AccentTheme.smali",
+            'const-string v3, "NewTUBE"',
+            f'const-string v3, "{app_name}"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/ui/browse/MessagesInboxSheet.smali",
+            'const-string v12, "Now you can share videos and invite friends right from NewTube"',
+            f'const-string v12, "Now you can share videos and invite friends right from {app_name}"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/ui/common/YouTubeLookPrefs.smali",
+            'const-string v0, "Profile: YouTube 2026.12 \\u00b7 Checks weekly via NewTube releases"',
+            f'const-string v0, "Profile: YouTube 2026.12 \\u00b7 Checks weekly via {app_name} releases"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/ui/settings/AppPages.smali",
+            'const-string v1, "Checking for YouTube UI & NewTube updates\\u2026"',
+            f'const-string v1, "Checking for YouTube UI & {app_name} updates\\u2026"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/downloads/DownloadMenu.smali",
+            'const-string v3, "Download/NewTube/"',
+            f'const-string v3, "Download/{app_name}/"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/downloads/DownloadMenu.smali",
+            'const-string v3, "Music/NewTube/"',
+            f'const-string v3, "Music/{app_name}/"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/downloads/DownloadMenu.smali",
+            'const-string v3, "Movies/NewTube/"',
+            f'const-string v3, "Movies/{app_name}/"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/downloads/DownloadStorage.smali",
+            '.field private static final FOLDER:Ljava/lang/String; = "NewTube"',
+            f'.field private static final FOLDER:Ljava/lang/String; = "{app_name}"',
+            1,
+        ),
+        (
+            "com/newtube/mobile/downloads/DownloadStorage.smali",
+            '"NewTube"',
+            f'"{app_name}"',
+            5,
+        ),
+        (
+            "com/liskovsoft/appupdatechecker2/AppUpdateChecker.smali",
+            'const-string v3, "The downloaded file is not NewTube "',
+            f'const-string v3, "The downloaded file is not {app_name} "',
+            1,
+        ),
+        (
+            "com/liskovsoft/smartyoutubetv2/common/misc/DiagnosticLog.smali",
+            'const-string v7, "newtube-diagnostics-"',
+            f'const-string v7, "{app_name.lower()}-diagnostics-"',
+            1,
+        ),
+    ]
+    # Note: DownloadStorage.smali already had its .field line replaced above, so handle DownloadStorage count carefully.
+    seen_counts = []
+    for rel_path, old, new, expected in replacements:
+        path = find_single(unpacked, rel_path)
+        with open(path, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if rel_path.endswith("DownloadStorage.smali") and old == '"NewTube"':
+            expected = 4
+        actual = txt.count(old)
+        if actual != expected:
+            raise RuntimeError(
+                f"Expected {expected} occurrences of {old!r} in {rel_path}, found {actual}"
+            )
+        updated = txt.replace(old, new)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(updated)
+        seen_counts.append((rel_path, actual))
+    print(f"  [rebrand] Replaced hardcoded NewTube UI strings in {len(seen_counts)} smali targets")
+
+
 def inject_native_libs(unpacked, native_libs_dir):
     lib_root = os.path.join(unpacked, "lib")
     if not os.path.isdir(lib_root):
@@ -214,7 +369,10 @@ def inject_native_libs(unpacked, native_libs_dir):
 
 
 def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, branding_dir):
+    import xml.etree.ElementTree as ET
+
     old_pkg = "io.github.aleixrodriala.arc.debug"
+    tubr_repo_url = f"https://github.com/{update_repo}"
 
     # 1. AndroidManifest.xml: rename package + all permissions + all provider authorities so TUBR installs side-by-side.
     manifest_path = os.path.join(unpacked, "AndroidManifest.xml")
@@ -231,20 +389,68 @@ def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, bran
         f.write(manifest)
     print(f"  [rebrand] Manifest package={new_pkg} ({replaced_prefix_count} permission/authority prefixes renamed)")
 
-    # 2. res/values/strings.xml: rename app_name only (keep every other inside UI string identical).
-    strings_path = os.path.join(unpacked, "res", "values", "strings.xml")
-    with open(strings_path, "r", encoding="utf-8") as f:
-        strings = f.read()
-    strings, n_name = re.subn(
-        r'(<string name="app_name">)[^<]*(</string>)',
-        rf"\g<1>{app_name}\g<2>",
-        strings,
-        count=1,
-    )
-    assert n_name == 1, f"Failed to update app_name in strings.xml (n={n_name})"
-    with open(strings_path, "w", encoding="utf-8") as f:
-        f.write(strings)
-    print(f"  [rebrand] app_name={app_name}")
+    # 2. All res/values*/strings.xml: update About URLs in default strings.xml and replace every visible NewTube -> Tubr.
+    url_overrides = {
+        "about_source_code_url": tubr_repo_url,
+        "about_license_url": tubr_repo_url,
+        "mobile_about_repo_url": tubr_repo_url,
+        "mobile_about_site_url": tubr_repo_url,
+    }
+    strings_files = sorted(glob.glob(os.path.join(unpacked, "res", "values*", "strings.xml")))
+    assert strings_files, "No strings.xml files found!"
+    newtube_re = re.compile(r"new\s*tube", re.IGNORECASE)
+    string_tag_re = re.compile(r'(<string\b[^>]*\bname="([^"]+)"[^>]*>)([\s\S]*?)(</string>)')
+    total_string_updates = 0
+    files_updated = 0
+
+    for sp in strings_files:
+        with open(sp, "r", encoding="utf-8") as f:
+            content = f.read()
+        is_default = os.path.basename(os.path.dirname(sp)) == "values"
+        file_updates = 0
+
+        def _replace_str(m):
+            nonlocal file_updates
+            open_tag, key, inner, close_tag = m.groups()
+            if is_default and key in url_overrides:
+                file_updates += 1
+                return f"{open_tag}{url_overrides[key]}{close_tag}"
+            if is_default and key == "app_name":
+                file_updates += 1
+                return f"{open_tag}{app_name}{close_tag}"
+            stripped = inner.strip().strip('"')
+            if stripped.startswith("http://") or stripped.startswith("https://"):
+                return m.group(0)
+            updated_inner, count = newtube_re.subn(app_name, inner)
+            if count:
+                file_updates += count
+                return f"{open_tag}{updated_inner}{close_tag}"
+            return m.group(0)
+
+        new_content = string_tag_re.sub(_replace_str, content)
+        if file_updates:
+            with open(sp, "w", encoding="utf-8") as f:
+                f.write(new_content)
+            files_updated += 1
+            total_string_updates += file_updates
+
+        # Verify valid XML and zero leftover non-URL NewTube strings.
+        tree = ET.parse(sp)
+        for elem in tree.getroot().findall("string"):
+            txt = "".join(elem.itertext())
+            stripped = txt.strip().strip('"')
+            if stripped.startswith("http://") or stripped.startswith("https://"):
+                continue
+            assert not newtube_re.search(txt), (
+                f"Leftover NewTube text in {sp} key={elem.attrib.get('name')}: {txt!r}"
+            )
+            assert "tubr.com" not in txt.lower() and "tubr.be" not in txt.lower(), (
+                f"Corrupted YouTube URL in {sp} key={elem.attrib.get('name')}: {txt!r}"
+            )
+
+    default_strings = open(os.path.join(unpacked, "res", "values", "strings.xml"), encoding="utf-8").read()
+    assert f'<string name="app_name">{app_name}</string>' in default_strings, "app_name was not updated!"
+    print(f"  [rebrand] app_name={app_name}; updated {total_string_updates} NewTube->Tubr/URL entries across {files_updated} strings.xml files")
 
     # 3. res/values/arrays.xml: point self-updater strictly to the TUBR GitHub repo.
     arrays_path = os.path.join(unpacked, "res", "values", "arrays.xml")
@@ -268,7 +474,7 @@ def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, bran
         f.write(arrays)
     print(f"  [rebrand] update_urls -> {update_repo} ({update_json})")
 
-    # 4. Minimalist Red "T" adaptive icon VectorDrawables (all 9 themes + monochrome + v31) + legacy PNG densities.
+    # 4. Minimalist Red "T" adaptive icon VectorDrawables (all 9 themes + monochrome + v31 + 4 top bar logos) + legacy PNG densities.
     if branding_dir:
         drawable_src = os.path.join(branding_dir, "drawable")
         drawable_dst = os.path.join(unpacked, "res", "drawable")
@@ -277,7 +483,7 @@ def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, bran
             if fn.endswith(".xml"):
                 shutil.copy2(os.path.join(drawable_src, fn), os.path.join(drawable_dst, fn))
                 replaced_xmls += 1
-        assert replaced_xmls >= 11, f"Expected >= 11 branding drawable XMLs, got {replaced_xmls}"
+        assert replaced_xmls >= 15, f"Expected >= 15 branding drawable XMLs, got {replaced_xmls}"
 
         v31_src = os.path.join(branding_dir, "drawable-v31")
         v31_dst = os.path.join(unpacked, "res", "drawable-v31")
@@ -330,7 +536,7 @@ def main():
     parser.add_argument("--key-pass-env", default="TUBR_KEY_PASSWORD")
     parser.add_argument("--native-libs", default=None)
     parser.add_argument("--package-name", default="io.github.bananamanoficcialchild.tubr")
-    parser.add_argument("--app-name", default="TUBR")
+    parser.add_argument("--app-name", default="Tubr")
     parser.add_argument("--update-repo", default="bananamanoficcialchild-sys/TUBR")
     parser.add_argument("--update-json-name", default="tubr.json")
     parser.add_argument("--branding-dir", default=None)
@@ -365,6 +571,7 @@ def main():
             args.update_json_name,
             args.branding_dir,
         )
+        rebrand_smali_ui_strings(unpacked, args.app_name)
 
         hook_mobile_main_application(unpacked)
         hook_okhttp_commons(unpacked)
@@ -373,6 +580,7 @@ def main():
         hook_player_pages(unpacked)
         hook_settings_pages_root(unpacked)
         hook_app_version_checker(unpacked)
+        hook_launch_overlay(unpacked)
         bump_version(unpacked, args.version_code, args.version_name)
 
         run(["java", "-jar", args.apktool, "b", "-f", "-o", unsigned_apk, unpacked])
