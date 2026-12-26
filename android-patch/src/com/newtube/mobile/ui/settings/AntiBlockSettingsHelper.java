@@ -40,6 +40,12 @@ public final class AntiBlockSettingsHelper {
         return ref != null ? ref.get() : null;
     }
 
+    public static void appendTopLevelSection(final Context context, List<SettingsRow> rows) {
+        rows.add(SettingsRow.header("Connection & bypass"));
+        appendRow(context, rows);
+        rows.add(SettingsRow.divider());
+    }
+
     public static void appendRow(final Context context, List<SettingsRow> rows) {
         SettingsRow row = SettingsRow.toggle(
                 TITLE,

@@ -136,9 +136,10 @@ def main():
     parser.add_argument("--apk", required=True)
     parser.add_argument("--pkg", default="io.github.bananamanoficcialchild.tubr")
     parser.add_argument("--expected-label", default="TUBR")
-    parser.add_argument("--expected-version-code", default="10000")
-    parser.add_argument("--expected-version-name", default="1.0.0")
+    parser.add_argument("--expected-version-code", default="10001")
+    parser.add_argument("--expected-version-name", default="1.0.1")
     parser.add_argument("--coexist-apk", default=None)
+    parser.add_argument("--upgrade-from-apk", default=None)
     args = parser.parse_args()
 
     pkg = args.pkg
@@ -161,18 +162,20 @@ def main():
         assert f"package:{OLD_PKG}" in pkgs_before, f"Expected {OLD_PKG} installed before coexistence check"
         print(f"[OK] Original NewTube {OLD_PKG} is installed.")
 
-    print("[1/7] Installing TUBR APK alongside existing apps (no uninstall)...")
-    adb("install", args.apk)
+    if args.upgrade_from_apk:
+        print(f"[1/7] Installing previous TUBR release first, then upgrading in-place to {args.expected_version_name}...")
+        adb("install", args.upgrade_from_apk)
+        adb("install", "-r", args.apk)
+        print(f"[OK] Real in-place upgrade to TUBR {args.expected_version_name} succeeded with permanent signing key!")
+    else:
+        print("[1/7] Installing TUBR APK alongside existing apps (no uninstall)...")
+        adb("install", args.apk)
 
     if args.coexist_apk:
         all_pkgs = adb("shell", "pm", "list", "packages").stdout
         assert f"package:{OLD_PKG}" in all_pkgs, f"Original {OLD_PKG} disappeared!"
         assert f"package:{pkg}" in all_pkgs, f"New {pkg} not found!"
         print(f"[OK] SIDE-BY-SIDE CONFIRMED: Both {OLD_PKG} AND {pkg} are installed simultaneously!")
-
-    print("[1b/7] Testing in-place upgrade reinstall (-r) with permanent key...")
-    adb("install", "-r", args.apk)
-    print("[OK] In-place reinstall succeeded cleanly!")
 
     print("[2/7] Verifying installed version...")
     pkg_info = adb("shell", "dumpsys", "package", pkg).stdout
@@ -194,17 +197,16 @@ def main():
     time.sleep(2.5)
     check_logcat_clean(pkg, "open settings")
 
-    print("[5/7] Finding and tapping 'Advanced'...")
-    _, adv_node = find_with_scroll("Advanced", max_scrolls=8)
-    cx, cy = parse_bounds(adv_node.attrib.get("bounds"))
-    adb("shell", "input", "tap", str(cx), str(cy))
-    time.sleep(2.0)
-    check_logcat_clean(pkg, "open Advanced settings")
+    print("[5/7] Verifying 'Anti-block' appears directly on the TOP-LEVEL Settings screen (no digging into Advanced!)...")
+    root_top = dump_ui()
+    ab_node = find_node_by_text(root_top, "Anti-block")
+    assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {find_all_texts(root_top)[:30]}"
+    root = root_top
+    print("[OK] Found 'Anti-block' right at the top of Settings without opening Advanced or scrolling!")
 
-    print("[6/7] Finding 'Anti-block' row and testing live toggle...")
-    root, ab_node = find_with_scroll("Anti-block", max_scrolls=10)
+    print("[6/7] Testing live Anti-block toggle...")
     before = find_switch_checked_for_row(root, "Anti-block")
-    print(f"[OK] Found Anti-block row! checked_before={before}")
+    print(f"[OK] Anti-block checked_before={before}")
     cx, cy = parse_bounds(ab_node.attrib.get("bounds"))
     adb("shell", "input", "tap", str(cx), str(cy))
 

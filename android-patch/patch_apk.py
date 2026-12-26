@@ -163,6 +163,21 @@ def hook_player_pages(unpacked):
     replace_method_region(path, "lambda$appendAdvancedNetworkRows$0(", tx_proxy)
 
 
+def hook_settings_pages_root(unpacked):
+    path = find_single(unpacked, "com/newtube/mobile/ui/settings/SettingsPages.smali")
+
+    def tx(body):
+        anchor = '    const-string v3, "Look & feel"\n'
+        if body.count(anchor) != 1:
+            raise RuntimeError('Could not find unique "Look & feel" anchor in SettingsPages.root')
+        inject = (
+            "    invoke-static {p0, v0}, Lcom/newtube/mobile/ui/settings/AntiBlockSettingsHelper;->appendTopLevelSection(Landroid/content/Context;Ljava/util/List;)V\n\n"
+        )
+        return body.replace(anchor, inject + anchor, 1)
+
+    replace_method_region(path, "private static root(Landroid/content/Context;)", tx)
+
+
 def hook_app_version_checker(unpacked):
     path = find_single(unpacked, "com/liskovsoft/appupdatechecker2/core/AppVersionChecker.smali")
 
@@ -342,6 +357,7 @@ def main():
         hook_media_http_client(unpacked)
         hook_settings_page_fragment(unpacked)
         hook_player_pages(unpacked)
+        hook_settings_pages_root(unpacked)
         hook_app_version_checker(unpacked)
         bump_version(unpacked, args.version_code, args.version_name)
 

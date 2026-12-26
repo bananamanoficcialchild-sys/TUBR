@@ -7,6 +7,14 @@ public final class SettingsRow {
         void set(boolean on);
     }
 
+    public static SettingsRow divider() {
+        return null;
+    }
+
+    public static SettingsRow header(CharSequence title) {
+        return null;
+    }
+
     public static SettingsRow toggle(CharSequence title, CharSequence summary, BooleanSupplier checked, Toggle toggle) {
         return null;
     }

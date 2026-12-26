@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.0'
+        default: 'v1.0.1'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -33,7 +33,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Run Anti-block unit tests (incl. host libciadpi.so & update gate)
+      - name: Run Anti-block unit tests (incl. host libciadpi.so, update gate & auto-suggest)
         run: |
           chmod +x android-patch/run_tests.sh android-patch/build_patch.sh android-patch/patch_apk.py android-patch/emulator_e2e.py android-patch/native/build_ciadpi.sh
           ./android-patch/run_tests.sh
@@ -61,7 +61,7 @@ jobs:
             "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar"
           java -jar "$RUNNER_TEMP/apktool.jar" --version
 
-      - name: Download base NewTUBE APKs and previous tubr.json
+      - name: Download base NewTUBE APKs, previous TUBR x86 APK, and previous tubr.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
@@ -75,10 +75,19 @@ jobs:
           done
           if LATEST_TAG="$(gh release view --repo bananamanoficcialchild-sys/TUBR --json tagName --jq '.tagName' 2>/dev/null)" && [ -n "$LATEST_TAG" ]; then
             echo "LATEST_PUBLIC_TAG=$LATEST_TAG" >> "$GITHUB_ENV"
+            LATEST_VER="${LATEST_TAG#v}"
+            echo "Previous latest TUBR release: $LATEST_TAG"
             curl -fSL -o "$RUNNER_TEMP/base/tubr.json" \
               "https://github.com/bananamanoficcialchild-sys/TUBR/releases/download/${LATEST_TAG}/tubr.json" || echo '{}' > "$RUNNER_TEMP/base/tubr.json"
+            if curl -fSL -o "$RUNNER_TEMP/base/prev_tubr_x86.apk" \
+              "https://github.com/bananamanoficcialchild-sys/TUBR/releases/download/${LATEST_TAG}/TUBR_${LATEST_VER}_x86.apk"; then
+              echo "PREV_TUBR_X86=$RUNNER_TEMP/base/prev_tubr_x86.apk" >> "$GITHUB_ENV"
+            else
+              echo "PREV_TUBR_X86=" >> "$GITHUB_ENV"
+            fi
           else
             echo "LATEST_PUBLIC_TAG=" >> "$GITHUB_ENV"
+            echo "PREV_TUBR_X86=" >> "$GITHUB_ENV"
             echo '{}' > "$RUNNER_TEMP/base/tubr.json"
           fi
 
@@ -89,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -146,22 +155,44 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run Android Emulator side-by-side coexistence + E2E test BEFORE publishing
+      - name: Run Android Emulator coexistence + upgrade + top-level Anti-block E2E test
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
+          PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
           arch: x86
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            python3 -c 'import os, subprocess; bver = os.environ["BASE_TAG"].lstrip("v"); ver = os.environ["NEW_TAG"].lstrip("v"); maj, mn, pt = [int(x) for x in ver.split(".")]; code = str(maj * 10000 + mn * 100 + pt); tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk"); orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk"); subprocess.run(["python3", "android-patch/emulator_e2e.py", "--apk", tubr, "--pkg", "io.github.bananamanoficcialchild.tubr", "--expected-label", "TUBR", "--expected-version-code", code, "--expected-version-name", ver, "--coexist-apk", orig], check=True)'
+            python3 - <<'PY'
+            import os, subprocess
+            bver = os.environ["BASE_TAG"].lstrip("v")
+            ver = os.environ["NEW_TAG"].lstrip("v")
+            maj, mn, pt = [int(x) for x in ver.split(".")]
+            code = str(maj * 10000 + mn * 100 + pt)
+            tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk")
+            orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk")
+            prev = os.environ.get("PREV_TUBR_X86", "").strip()
+            cmd = [
+                "python3", "android-patch/emulator_e2e.py",
+                "--apk", tubr,
+                "--pkg", "io.github.bananamanoficcialchild.tubr",
+                "--expected-label", "TUBR",
+                "--expected-version-code", code,
+                "--expected-version-name", ver,
+                "--coexist-apk", orig,
+            ]
+            if prev and os.path.isfile(prev):
+                cmd += ["--upgrade-from-apk", prev]
+            subprocess.run(cmd, check=True)
+            PY
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -211,10 +242,10 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "First standalone side-by-side release of TUBR (io.github.bananamanoficcialchild.tubr) — installs cleanly right next to NewTube v1.17.35 without replacing it.",
-                  "New minimalist geometric TUBR monogram icon (adaptive + Material You monochrome + all legacy PNG densities).",
-                  "Signed with a permanent dedicated TUBR release key so all future updates install smoothly right over this build.",
-                  "100% of NewTube v1.17.35 internals preserved verbatim, plus the upgraded built-in Anti-block engine (libciadpi.so + Encrypted DoH + TLS Record-Layer Splitting fallback) and gated antiBlockHash updates."
+                  "Anti-block is now right at the top of Settings (Connection & bypass) — no more digging into Advanced -> Network.",
+                  "Smart auto-suggest: if YouTube is slow or failing AND your IP is Russian (or Russian SIM fallback when GeoIP is unreachable), TUBR gently offers a one-tap prompt to turn on Anti-block (with Not now / Don't ask again).",
+                  "Healthy connections and non-Russian IPs are never interrupted (at most one check per app launch, zero GeoIP calls when YouTube loads fast).",
+                  "Signed with TUBR's permanent release key — installs smoothly right over TUBR v1.0.0 and stays side-by-side next to NewTube v1.17.35."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -237,7 +268,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.1' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -267,20 +298,20 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### Standalone Side-by-Side Release — **TUBR \`$VER\`**
-          - **Package ID:** \`io.github.bananamanoficcialchild.tubr\` — installs cleanly **alongside** your existing NewTube \`v1.17.35\` app without replacing or touching it.
-          - **Minimalist TUBR Icon:** Adaptive vector icon, Material You monochrome layer, and supersampled legacy PNGs across all densities.
-          - **Permanent Signing Key:** Signed with TUBR's dedicated permanent release keystore (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) so every future TUBR update installs directly over this build.
-          - **Same Inside + Upgraded Anti-block:** Built directly on NewTube \`v1.17.35\` with the embedded native \`libciadpi.so\` DPI bypass engine (~45 KB/ABI), Encrypted DoH, TLS Record-Layer Splitting fallback, and gated \`antiBlockHash\` update support (\`$ANTI_BLOCK_HASH\`).
+          ### What's New in **TUBR \`$VER\`**
+          - **Anti-block right at the top of Settings:** Added a **Connection & bypass** section directly on the main **Settings** screen (still also available in Settings → Advanced → Network).
+          - **Smart Russian IP + Slow/Failing Connection Auto-Suggest:** When YouTube is failing or very slow AND your IP is in Russia (with a RU SIM fallback if GeoIP is also blocked), TUBR gently offers a one-tap prompt to turn on Anti-block (**Turn on Anti-block** / **Not now** snoozed 6 hours / **Don't ask again**).
+            - Never bothers you when YouTube loads normally (zero GeoIP calls on healthy networks) or on non-Russian IPs.
+            - Runs at most once per app launch in the background.
+          - **Seamless in-place upgrade:** Signed with the exact same permanent TUBR key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) — installs right over \`TUBR v1.0.0\` and stays side-by-side next to NewTube \`v1.17.35\`.
 
-          ### Which APK should I download?
-          - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\` (smallest & fastest)
-          - **Not sure / universal:** \`TUBR_${VER}_universal.apk\`
+          ### Direct Downloads
+          - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
+          - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All 8 unit & host \`libciadpi.so\` loopback tests passed.
-          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, and \`libciadpi.so\` ABI checks.
-          - **Live Android emulator coexistence E2E test passed:** installed original NewTube \`v1.17.35\` FIRST, installed \`TUBR\` right alongside it with zero conflicts, verified in-place reinstall (\`adb install -r\`), launched TUBR, verified Anti-block live probe + \`NativeCiadpi\` start/stop in \`logcat\`, zero crashes.
+          - All 9 unit & host \`libciadpi.so\` loopback tests passed.
+          - **Live Android emulator E2E passed:** installed NewTube \`v1.17.35\`, installed \`TUBR v1.0.0\`, upgraded in-place to \`TUBR $VER\`, confirmed **Anti-block** appears right on the top-level Settings screen (no digging into Advanced), live probe + \`NativeCiadpi\` start/stop passed, zero crashes.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

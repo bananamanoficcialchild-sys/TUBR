@@ -1,6 +1,7 @@
 package com.liskovsoft.sharedutils.okhttp;
 
 import com.newtube.mobile.ui.common.AntiBlockUpdateGate;
+import com.newtube.mobile.ui.settings.AntiBlockAutoSuggest;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -497,6 +498,32 @@ public final class AntiBlockSelfTest {
         pass("testUpdateGate");
     }
 
+    private static void testAutoSuggestDecisionAndParsing() {
+        assertEquals("country.is RU", "RU", AntiBlockAutoSuggest.Policy.extractCountryCode("{\"country\":\"RU\",\"ip\":\"1.2.3.4\"}"));
+        assertEquals("ip-api US", "US", AntiBlockAutoSuggest.Policy.extractCountryCode("{\"countryCode\":\"US\"}"));
+        assertEquals("ipwho ru lower", "RU", AntiBlockAutoSuggest.Policy.extractCountryCode("{\"country_code\":\"ru\"}"));
+        assertEquals("empty JSON", null, AntiBlockAutoSuggest.Policy.extractCountryCode("{}"));
+        assertEquals("null body", null, AntiBlockAutoSuggest.Policy.extractCountryCode(null));
+
+        assertTrue("healthy RU must NOT suggest", !AntiBlockAutoSuggest.Policy.shouldSuggest(false, "RU", "ru"));
+        assertTrue("slow RU IP MUST suggest", AntiBlockAutoSuggest.Policy.shouldSuggest(true, "RU", null));
+        assertTrue("slow US IP must NOT suggest", !AntiBlockAutoSuggest.Policy.shouldSuggest(true, "US", "us"));
+        assertTrue("non-RU IP overrides RU SIM", !AntiBlockAutoSuggest.Policy.shouldSuggest(true, "CY", "ru"));
+        assertTrue("RU SIM fallback when GeoIP unreachable", AntiBlockAutoSuggest.Policy.shouldSuggest(true, null, "ru"));
+        assertTrue("non-RU SIM fallback must NOT suggest", !AntiBlockAutoSuggest.Policy.shouldSuggest(true, null, "us"));
+
+        assertTrue("unreachable is failing", AntiBlockAutoSuggest.Policy.isSlowOrFailing(false, 0, -1));
+        assertTrue("3000ms latency is slow", AntiBlockAutoSuggest.Policy.isSlowOrFailing(true, 3000, 500));
+        assertTrue("40 KB/s speed is slow", AntiBlockAutoSuggest.Policy.isSlowOrFailing(true, 200, 40));
+        assertTrue("300ms and 500 KB/s is healthy", !AntiBlockAutoSuggest.Policy.isSlowOrFailing(true, 300, 500));
+
+        assertTrue("browse eligible", AntiBlockAutoSuggest.Policy.isEligibleActivityName("MobileBrowseActivity"));
+        assertTrue("playback eligible", AntiBlockAutoSuggest.Policy.isEligibleActivityName("MobilePlaybackActivity"));
+        assertTrue("splash not eligible", !AntiBlockAutoSuggest.Policy.isEligibleActivityName("SplashActivity"));
+        assertTrue("settings not eligible", !AntiBlockAutoSuggest.Policy.isEligibleActivityName("MobileSettingsActivity"));
+        pass("testAutoSuggestDecisionAndParsing");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -507,6 +534,7 @@ public final class AntiBlockSelfTest {
         testNativeCiadpiLoopbackAndRestart();
         testDynamicSocketFactoryAndDns();
         testUpdateGate();
+        testAutoSuggestDecisionAndParsing();
         System.out.println("ALL " + passed + " TESTS PASSED.");
     }
 }
