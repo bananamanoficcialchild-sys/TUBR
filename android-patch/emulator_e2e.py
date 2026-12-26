@@ -281,6 +281,63 @@ def main():
 
     pid_end = adb("shell", "pidof", pkg, check=False).stdout.strip()
     assert pid_end, "App died before end of E2E test!"
+
+    print("[8/8] Verifying live Russian Settings translation (zero leftover English root labels)...")
+    prefs_path = f"/data/data/{pkg}/shared_prefs/com.liskovsoft.sharedutils.prefs.GlobalPreferences.xml"
+    ru_xml = (
+        "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n"
+        "<map>\n"
+        '    <string name="preferred_language_data">ru_RU</string>\n'
+        "</map>\n"
+    )
+    existing_gp = adb("shell", "cat", prefs_path, check=False).stdout or ""
+    if "<map>" in existing_gp and "preferred_language_data" in existing_gp:
+        updated_gp = re.sub(
+            r'<string name="preferred_language_data">[^<]*</string>',
+            '<string name="preferred_language_data">ru_RU</string>',
+            existing_gp,
+        )
+    elif "</map>" in existing_gp:
+        updated_gp = existing_gp.replace(
+            "</map>",
+            '    <string name="preferred_language_data">ru_RU</string>\n</map>',
+        )
+    else:
+        updated_gp = ru_xml
+    adb("shell", "am", "force-stop", pkg)
+    adb("shell", "mkdir", "-p", f"/data/data/{pkg}/shared_prefs", check=False)
+    write_cmd = f"cat > {prefs_path} <<'EOF'\n{updated_gp}\nEOF\nchmod 660 {prefs_path}"
+    res_w = adb("shell", write_cmd, check=False)
+    uid_out = adb("shell", "stat", "-c", "%u:%g", f"/data/data/{pkg}", check=False).stdout.strip()
+    if res_w.returncode == 0 and uid_out:
+        adb("shell", "chown", uid_out, prefs_path, check=False)
+    adb("shell", "am", "start", "-W", "-n", settings_act)
+    time.sleep(3.5)
+    check_logcat_clean(pkg, "russian settings launch")
+    ru_root = dump_ui()
+    ru_texts = find_all_texts(ru_root)
+    print(f"  Russian Settings visible texts: {ru_texts[:30]}")
+    assert any("Подключение" in t or "Антиблок" in t for t in ru_texts), (
+        f"Expected Russian Anti-block header/row on Settings screen! Got: {ru_texts[:30]}"
+    )
+    forbidden_en = [
+        "Connection & bypass",
+        "Look & feel",
+        "Appearance",
+        "Motion & effects",
+        "Sound & haptics",
+        "App & feeds",
+        "Data & system",
+        "Nerd stuff",
+        "Anti-block",
+    ]
+    leftovers = [t for t in ru_texts if t in forbidden_en]
+    assert not leftovers, f"Found untranslated English labels in Russian Settings: {leftovers}. All visible: {ru_texts[:30]}"
+    assert any(
+        any("\u0400" <= ch <= "\u04ff" for ch in t) for t in ru_texts if t not in ("Tubr", "Anti-block")
+    ), f"Expected Cyrillic Settings rows! Got: {ru_texts[:30]}"
+    print("[OK] Russian Settings screen fully translated with ZERO leftover English root labels!")
+
     check_logcat_clean(pkg, "final")
     print(f"=== E2E PASSED (pkg={pkg}, outcome={outcome}, pid={pid_end}) ===")
 

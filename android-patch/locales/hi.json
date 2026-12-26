@@ -1,4 +1,18 @@
 {
+  "about_app": "%1$s के बारे में",
+  "about_dearrow": "DeArrow के बारे में",
+  "about_license": "लाइसेंस",
+  "about_license_name": "MIT",
+  "about_source_code": "सोर्स कोड",
+  "about_sponsorblock": "SponsorBlock के बारे में",
+  "add_video_to_watch_later": "«बाद में देखें» में सहेजें",
+  "content_block_provider": "SponsorBlock",
+  "dearrow_provider": "DeArrow",
+  "diagnostic_log_send": "डायग्नोस्टिक लॉग भेजें",
+  "diagnostic_log_send_desc": "बग रिपोर्ट के लिए। इसमें आपके द्वारा खोले गए वीडियो और चैनल शामिल हैं; पासवर्ड और साइन-इन टोकन हटा दिए जाते हैं",
+  "dialog_block_channel": "चैनल ब्लॉक करें",
+  "dialog_download": "डाउनलोड करें",
+  "header_live": "लाइव",
   "mobile_about_share": "Tubr शेयर करें",
   "mobile_about_share_desc": "किसी ऐसे व्यक्ति को लिंक भेजें जिसे यह पसंद आएगा",
   "mobile_about_share_text": "Tubr — फ़ोन के लिए YouTube क्लाइंट, SmartTube पर आधारित: %1$s",
@@ -716,5 +730,12 @@
   "mobile_watch_subscribe": "सदस्यता लें",
   "mobile_watch_subscribed": "सदस्यता ली गई",
   "mobile_you_explore": "एक्सप्लोर करें",
-  "mobile_you_pinned": "पिन किए गए"
+  "mobile_you_pinned": "पिन किए गए",
+  "once_a_day": "दिन में एक बार",
+  "once_a_month": "महीने में एक बार",
+  "once_a_week": "सप्ताह में एक बार",
+  "play_from_start": "शुरू से चलाएं",
+  "play_next": "अगला चलाएं",
+  "play_video_incognito": "इनकॉग्निटो में चलाएं",
+  "video_buffer_size_highest": "सर्वोच्च"
 }

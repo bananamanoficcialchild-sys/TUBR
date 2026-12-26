@@ -607,7 +607,7 @@ def inject_locales(unpacked, locales_dir):
         "es.json": ["values-es"],
         "pt.json": ["values-pt", "values-pt-rBR", "values-pt-rPT"],
         "it.json": ["values-it"],
-        "zh-rCN.json": ["values-zh-rCN"],
+        "zh-rCN.json": ["values-zh-rCN", "values-zh"],
         "ja.json": ["values-ja"],
         "ko.json": ["values-ko"],
         "ar.json": ["values-ar"],
@@ -689,6 +689,97 @@ def bump_version(unpacked, version_code, version_name):
     print(f"  [version] versionCode={version_code}, versionName={version_name}")
 
 
+def inject_settings_i18n(unpacked, settings_i18n_dir):
+    if not settings_i18n_dir or not os.path.isdir(settings_i18n_dir):
+        print("  [i18n] No settings-i18n dir provided/found; skipping.")
+        return
+    dst_dir = os.path.join(unpacked, "assets", "tubr_settings_i18n")
+    os.makedirs(dst_dir, exist_ok=True)
+    count = 0
+    for fn in sorted(os.listdir(settings_i18n_dir)):
+        if fn.endswith(".json"):
+            shutil.copy2(os.path.join(settings_i18n_dir, fn), os.path.join(dst_dir, fn))
+            count += 1
+    assert count == 14, f"Expected 14 settings-i18n JSON files, copied {count}"
+    print(f"  [i18n] Bundled {count} Settings translation dictionaries into assets/tubr_settings_i18n/")
+
+
+def hook_settings_translator(unpacked):
+    # 1. SettingsPageFragment.rebuild()
+    spf = find_single(unpacked, "com/newtube/mobile/ui/settings/SettingsPageFragment.smali")
+
+    def tx_spf(body):
+        anchor = (
+            "    invoke-static {v0, v1}, Lcom/newtube/mobile/ui/settings/SettingsPages;->build("
+            "Landroid/content/Context;Ljava/lang/String;)Lcom/newtube/mobile/ui/settings/SettingsPages$Page;\n\n"
+            "    move-result-object v0\n"
+        )
+        assert body.count(anchor) == 1, "Could not find unique SettingsPages.build in SettingsPageFragment.rebuild"
+        inject = (
+            anchor
+            + "\n    invoke-virtual {p0}, Landroidx/fragment/app/Fragment;->requireContext()Landroid/content/Context;\n\n"
+            + "    move-result-object v1\n\n"
+            + "    invoke-static {v1, v0}, Lcom/newtube/mobile/ui/settings/SettingsTranslator;->translatePage("
+            "Landroid/content/Context;Lcom/newtube/mobile/ui/settings/SettingsPages$Page;)Lcom/newtube/mobile/ui/settings/SettingsPages$Page;\n\n"
+            + "    move-result-object v0\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(spf, "public rebuild()V", tx_spf)
+
+    # 2. SettingsSearch.smali: wrap SettingsPages.build(v1, v12)
+    ss = find_single(unpacked, "com/newtube/mobile/ui/settings/SettingsSearch.smali")
+    with open(ss, "r", encoding="utf-8") as f:
+        ss_txt = f.read()
+    ss_anchor = (
+        "    invoke-static {v1, v12}, Lcom/newtube/mobile/ui/settings/SettingsPages;->build("
+        "Landroid/content/Context;Ljava/lang/String;)Lcom/newtube/mobile/ui/settings/SettingsPages$Page;\n\n"
+        "    move-result-object v0\n"
+    )
+    assert ss_txt.count(ss_anchor) == 1, "Could not find unique SettingsPages.build in SettingsSearch.smali"
+    ss_inject = (
+        ss_anchor
+        + "\n    invoke-static {v1, v0}, Lcom/newtube/mobile/ui/settings/SettingsTranslator;->translatePage("
+        "Landroid/content/Context;Lcom/newtube/mobile/ui/settings/SettingsPages$Page;)Lcom/newtube/mobile/ui/settings/SettingsPages$Page;\n\n"
+        + "    move-result-object v0\n"
+    )
+    with open(ss, "w", encoding="utf-8") as f:
+        f.write(ss_txt.replace(ss_anchor, ss_inject, 1))
+    print("  [hooked] SettingsSearch.smali :: SettingsPages.build")
+
+    # 3. SettingsSearchFragment.smali: translate QUICK_SUGGESTIONS chips
+    ssf = find_single(unpacked, "com/newtube/mobile/ui/settings/SettingsSearchFragment.smali")
+    with open(ssf, "r", encoding="utf-8") as f:
+        ssf_txt = f.read()
+    ssf_anchor = "    sget-object v8, Lcom/newtube/mobile/ui/settings/SettingsSearchFragment;->QUICK_SUGGESTIONS:[Ljava/lang/String;\n"
+    assert ssf_txt.count(ssf_anchor) == 1, "Could not find unique QUICK_SUGGESTIONS load in SettingsSearchFragment.smali"
+    ssf_inject = (
+        ssf_anchor
+        + "\n    invoke-virtual {v0}, Landroidx/fragment/app/Fragment;->requireContext()Landroid/content/Context;\n\n"
+        + "    move-result-object v9\n\n"
+        + "    invoke-static {v9, v8}, Lcom/newtube/mobile/ui/settings/SettingsTranslator;->translateArray("
+        "Landroid/content/Context;[Ljava/lang/String;)[Ljava/lang/String;\n\n"
+        + "    move-result-object v8\n"
+    )
+    with open(ssf, "w", encoding="utf-8") as f:
+        f.write(ssf_txt.replace(ssf_anchor, ssf_inject, 1))
+    print("  [hooked] SettingsSearchFragment.smali :: QUICK_SUGGESTIONS")
+
+    # 4. LocaleUpdater.smali: clear cached locale immediately when preferred language changes
+    lu = find_single(unpacked, "com/liskovsoft/sharedutils/locale/LocaleUpdater.smali")
+
+    def tx_lu(body):
+        anchor = "    return-void\n"
+        assert body.count(anchor) == 1, "Could not find unique return-void in LocaleUpdater.setPreferredLanguage"
+        return body.replace(
+            anchor,
+            "    invoke-static {}, Lcom/liskovsoft/sharedutils/locale/LocaleUpdater;->clearCache()V\n\n" + anchor,
+            1,
+        )
+
+    replace_method_region(lu, "public setPreferredLanguage(Ljava/lang/String;)V", tx_lu)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
@@ -707,6 +798,7 @@ def main():
     parser.add_argument("--update-json-name", default="tubr.json")
     parser.add_argument("--branding-dir", default=None)
     parser.add_argument("--locales-dir", default=None)
+    parser.add_argument("--settings-i18n-dir", default=None)
     parser.add_argument("--version-code", default="10000")
     parser.add_argument("--version-name", default="1.0.0")
     args = parser.parse_args()
@@ -741,6 +833,7 @@ def main():
         rebrand_smali_ui_strings(unpacked, args.app_name)
         rebrand_default_green_accents(unpacked)
         inject_locales(unpacked, args.locales_dir)
+        inject_settings_i18n(unpacked, args.settings_i18n_dir)
 
         hook_mobile_main_application(unpacked)
         hook_okhttp_commons(unpacked)
@@ -748,6 +841,7 @@ def main():
         hook_settings_page_fragment(unpacked)
         hook_player_pages(unpacked)
         hook_settings_pages_root(unpacked)
+        hook_settings_translator(unpacked)
         hook_app_version_checker(unpacked)
         hook_launch_overlay(unpacked)
         bump_version(unpacked, args.version_code, args.version_name)

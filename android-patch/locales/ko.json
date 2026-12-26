@@ -716,5 +716,20 @@
   "mobile_watch_subscribe": "구독",
   "mobile_watch_subscribed": "구독 중",
   "mobile_you_explore": "탐색",
-  "mobile_you_pinned": "고정됨"
+  "mobile_you_pinned": "고정됨",
+  "about_app": "%1$s 정보",
+  "about_license": "라이선스",
+  "about_license_name": "MIT",
+  "about_source_code": "소스 코드",
+  "add_video_to_watch_later": "나중에 볼 동영상에 저장",
+  "content_block_provider": "SponsorBlock",
+  "dearrow_provider": "DeArrow",
+  "diagnostic_log_send": "진단 로그 보내기",
+  "diagnostic_log_send_desc": "버그 신고용입니다. 열어 본 동영상 및 채널이 포함되며, 비밀번호와 로그인 토큰은 제거됩니다",
+  "dialog_download": "다운로드",
+  "header_live": "라이브",
+  "once_a_day": "하루에 한 번",
+  "once_a_month": "한 달에 한 번",
+  "once_a_week": "일주일에 한 번",
+  "play_from_start": "처음부터 재생"
 }

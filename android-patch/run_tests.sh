@@ -65,4 +65,39 @@ for p in files:
 print(f"[OK] Validated all {len(files)} locale JSON packs cleanly.")
 PY
 
+echo "[tests] Validating TUBR Settings i18n JSON packs..."
+python3 - "$SCRIPT_DIR/settings-i18n" <<'PY'
+import glob, json, os, re, sys
+root = sys.argv[1]
+files = sorted(glob.glob(os.path.join(root, "*.json")))
+expected = {
+    "ar.json", "de.json", "es.json", "fr.json", "hi.json", "it.json", "ja.json",
+    "ko.json", "pl.json", "pt.json", "ru.json", "tr.json", "uk.json", "zh.json",
+}
+found = {os.path.basename(f) for f in files}
+assert found == expected, f"Settings i18n pack mismatch! missing={expected - found}, extra={found - expected}"
+newtube_re = re.compile(r"new\s*tube", re.I)
+spec_re = re.compile(r"%(?:\d+\$)?[-+# 0,(]*\d*(?:\.\d+)?[a-zA-Z%]")
+ref_keys = None
+ref_specs = {}
+for p in files:
+    data = json.load(open(p, encoding="utf-8"))
+    assert isinstance(data, dict) and len(data) >= 200, f"Invalid/small settings i18n pack: {p} ({len(data)})"
+    if ref_keys is None:
+        ref_keys = set(data.keys())
+        for k, v in data.items():
+            if k.startswith("__FMT_"):
+                ref_specs[k] = sorted(spec_re.findall(v))
+    else:
+        assert set(data.keys()) == ref_keys, f"Key mismatch in {p}: missing={ref_keys - set(data.keys())}, extra={set(data.keys()) - ref_keys}"
+    for k, v in data.items():
+        assert isinstance(k, str) and isinstance(v, str) and v.strip(), f"Bad entry in {p}: {k}={v!r}"
+        assert not newtube_re.search(v), f"Leftover NewTube in {p}:{k}: {v!r}"
+        if k in ref_specs:
+            got = sorted(spec_re.findall(v))
+            assert got == ref_specs[k], f"Format spec mismatch in {p}:{k}: expected={ref_specs[k]}, got={got}"
+print(f"[OK] Validated all {len(files)} Settings i18n JSON packs ({len(ref_keys)} keys each).")
+PY
+
+
 

@@ -524,6 +524,57 @@ public final class AntiBlockSelfTest {
         pass("testAutoSuggestDecisionAndParsing");
     }
 
+    private static void testSettingsTranslator() {
+        java.util.Map<String, String> ru = new java.util.HashMap<>();
+        ru.put("Look & feel", "Внешний вид");
+        ru.put("Appearance", "Оформление");
+        ru.put("System", "Система");
+        ru.put("Tubr", "Tubr");
+        ru.put("Liquid Glass", "Жидкое стекло");
+        ru.put("Ripples on", "Рябь вкл.");
+        ru.put("On", "Вкл.");
+        ru.put("Off", "Выкл.");
+        ru.put("Ultra", "Ультра");
+        ru.put("Checked today", "Проверено сегодня");
+        ru.put("__FMT_ON_N_SHOWN", "Вкл. · показано: %1$s");
+        ru.put("__FMT_PREVIEW_ALL_N", "Прослушать все звуки и вибрации (%1$s)");
+        ru.put("__FMT_N_OF_5_PLACES", "Включено %1$s из 5 мест");
+        ru.put("__FMT_SOUND_REACTIVE", "реагирует на звук");
+        ru.put("__FMT_CHECKED_N_D_AGO", "Проверено %1$s дн. назад");
+        ru.put("__FMT_PROFILE_WEEKLY", "Профиль: %1$s · %2$s (еженедельно)");
+        ru.put("__FMT_DETECTED_PROCESSOR", "Процессор: %1$s (рекомендуется: %2$s)");
+        ru.put("__FMT_TEMP_BATTERY", "Временно снижено до %1$s (экономия заряда).");
+        ru.put("__FMT_CORES", "%1$s ядер");
+        ru.put("__FMT_GB_RAM", "%1$s ГБ ОЗУ");
+        ru.put("__FMT_RIPPLES_VAL", "Рябь: %1$s");
+        ru.put("__FMT_ANIM_VAL", "Анимация: %1$s");
+        ru.put("__FMT_LYRICS_STATS", "Вкл. · %1$s треков · %2$s%% совпадения · исправлено слов: %3$s");
+
+        assertEquals("exact", "Внешний вид", com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("Look & feel", ru));
+        assertEquals("composite appearance", "Система · Tubr · Жидкое стекло",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("System · Tubr · Liquid Glass", ru));
+        assertEquals("composite motion", "Жидкое стекло · Рябь вкл.",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("Liquid Glass · Ripples on", ru));
+        assertEquals("nerd count", "Вкл. · показано: 3",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("On · 3 shown", ru));
+        assertEquals("preview count", "Прослушать все звуки и вибрации (24)",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("Preview all 24 sounds & vibrations", ru));
+        assertEquals("ambient 2/5", "Включено 2 из 5 мест · реагирует на звук",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("2 of 5 places on · sound-reactive", ru));
+        assertEquals("yt profile", "Профиль: YouTube 2026.12 · Проверено 3 дн. назад (еженедельно)",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("Profile: YouTube 2026.12 · Checked 3d ago (weekly)", ru));
+        assertEquals("diagnostics composite", "Ультра · Рябь: Вкл. · Анимация: 100%",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("Ultra · Ripples: On · Anim: 100%", ru));
+        assertEquals("cpu multiline", "Процессор: Snapdragon 8 Gen 3 (рекомендуется: Ультра)\nВременно снижено до Ультра (экономия заряда).",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap(
+                        "Detected processor: Snapdragon 8 Gen 3 (Recommended: Ultra)\nTemporarily scaled to Ultra for Battery Saver.", ru));
+        assertEquals("cpu specs", "8 ядер · @ 3.2 GHz · 12 ГБ ОЗУ",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("8 cores · @ 3.2 GHz · 12 GB RAM", ru));
+        assertEquals("lyrics stats", "Вкл. · 14 треков · 96% совпадения · исправлено слов: 21",
+                com.newtube.mobile.ui.settings.SettingsTranslator.Policy.translateWithMap("On · 14 tracks · 96% match · 21 words fixed", ru));
+        pass("testSettingsTranslator");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -535,6 +586,7 @@ public final class AntiBlockSelfTest {
         testDynamicSocketFactoryAndDns();
         testUpdateGate();
         testAutoSuggestDecisionAndParsing();
+        testSettingsTranslator();
         System.out.println("ALL " + passed + " TESTS PASSED.");
     }
 }

@@ -716,5 +716,15 @@
   "mobile_watch_subscribe": "Abone ol",
   "mobile_watch_subscribed": "Abone olundu",
   "mobile_you_explore": "Keşfet",
-  "mobile_you_pinned": "Sabitlenenler"
+  "mobile_you_pinned": "Sabitlenenler",
+  "about_app": "%1$s hakkında",
+  "about_license": "Lisans",
+  "about_license_name": "MIT",
+  "about_source_code": "Kaynak kodu",
+  "content_block_provider": "SponsorBlock",
+  "dearrow_provider": "DeArrow",
+  "diagnostic_log_send": "Tanılama günlüğü gönder",
+  "diagnostic_log_send_desc": "Hata bildirimleri içindir. Açtığınız videoları ve kanalları içerir; parolalar ve oturum açma belirteçleri kaldırılır",
+  "dialog_download": "İndir",
+  "header_live": "Canlı"
 }

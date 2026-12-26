@@ -1,4 +1,7 @@
 {
+  "about_license_name": "MIT",
+  "content_block_provider": "SponsorBlock",
+  "dearrow_provider": "DeArrow",
   "mobile_card_go_to_channel": "Ir al canal %1$s",
   "mobile_download_hold_audio_loading": "Cargando formatos de audio disponibles…",
   "mobile_download_hold_audio_sheet_title": "Elegir formato y calidad de audio",
