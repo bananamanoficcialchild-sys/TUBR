@@ -1,32 +1,45 @@
 package com.liskovsoft.sharedutils.okhttp;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.Proxy;
+import java.net.Socket;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletionService;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javax.net.SocketFactory;
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 import okhttp3.Dns;
 
 /**
- * Encrypted DNS-over-HTTPS (RFC 8484) resolver using hardcoded bootstrap IPs.
+ * Encrypted DNS-over-HTTPS (RFC 8484) resolver with hedged parallel failover, DPI-protected
+ * TLS transport (active ciadpi / TLS record-layer split), DNS-over-TLS (RFC 7858 TCP:853)
+ * fallback, and strict IPv4-first filtering to prevent broken IPv6 leaks on Russian networks.
  *
- * <p>Avoids system DNS (and NSDI tampering / UDP:53 hijacking) by connecting directly to
- * Cloudflare, Google, Quad9, and AdGuard DoH IP endpoints over HTTPS with automatic failover.
- * Falls back to the provided fallback Dns (e.g. Google UDP DNS) and finally {@link Dns#SYSTEM}
- * only if all DoH endpoints are unreachable.
+ * <p>Endpoint order prioritizes resolvers that remain reachable in Russia (AdGuard, Quad9,
+ * Google, Mullvad) ahead of Cloudflare (often throttled/blocked in 2026).
  */
 public final class DoHResolver implements Dns {
     static final int QTYPE_A = 1;
@@ -34,16 +47,39 @@ public final class DoHResolver implements Dns {
     private static final int MAX_CACHE_ENTRIES = 256;
     private static final long MIN_TTL_MS = 30_000L;
     private static final long MAX_TTL_MS = 300_000L;
-    private static final int CONNECT_TIMEOUT_MS = 2_500;
-    private static final int READ_TIMEOUT_MS = 2_500;
+    private static final int CONNECT_TIMEOUT_MS = 1_800;
+    private static final int READ_TIMEOUT_MS = 2_200;
+    private static final int DOT_TIMEOUT_MS = 2_500;
+    private static final int DOT_PORT = 853;
     private static final int MAX_RESPONSE_BYTES = 16_384;
+    private static final int RACE_BATCH_SIZE = 3;
 
     private static final String[] DOH_ENDPOINTS = {
-            "https://1.1.1.1/dns-query",
-            "https://8.8.8.8/dns-query",
-            "https://9.9.9.9/dns-query",
             "https://94.140.14.14/dns-query",
+            "https://94.140.15.15/dns-query",
+            "https://9.9.9.9/dns-query",
+            "https://149.112.112.112/dns-query",
+            "https://8.8.8.8/dns-query",
+            "https://8.8.4.4/dns-query",
+            "https://194.242.2.2/dns-query",
+            "https://1.1.1.1/dns-query",
+            "https://1.0.0.1/dns-query",
     };
+
+    private static final String[] DOT_SERVERS = {
+            "94.140.14.14",
+            "9.9.9.9",
+            "8.8.8.8",
+            "1.1.1.1",
+    };
+
+    private static final ExecutorService RACE_POOL = Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "doh-race");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static final SSLSocketFactory DOH_SSL_FACTORY = createSplittingSslFactory();
 
     private static final class CacheEntry {
         final List<InetAddress> addresses;
@@ -65,12 +101,117 @@ public final class DoHResolver implements Dns {
         }
     }
 
+    private static final class EndpointResult {
+        final int index;
+        final ParsedResponse parsed;
+
+        EndpointResult(int index, ParsedResponse parsed) {
+            this.index = index;
+            this.parsed = parsed;
+        }
+    }
+
+    /**
+     * SSLSocketFactory wrapper that layers TLS over AntiBlockSocketFactory (active ciadpi or
+     * pure-Java TLS record splitting) so DoH/DoT handshakes themselves resist DPI throttling.
+     */
+    private static final class SplittingSSLSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory mBase;
+        private final SocketFactory mTcpFactory;
+
+        SplittingSSLSocketFactory(SSLSocketFactory base, SocketFactory tcpFactory) {
+            mBase = base;
+            mTcpFactory = tcpFactory;
+        }
+
+        @Override
+        public String[] getDefaultCipherSuites() {
+            return mBase.getDefaultCipherSuites();
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+            return mBase.getSupportedCipherSuites();
+        }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return mBase.createSocket(s, host, port, autoClose);
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) throws IOException {
+            Socket tcp = mTcpFactory.createSocket(host, port);
+            return wrapTls(tcp, host, port);
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            Socket tcp = mTcpFactory.createSocket(host, port, localHost, localPort);
+            return wrapTls(tcp, host, port);
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            Socket tcp = mTcpFactory.createSocket(host, port);
+            return wrapTls(tcp, host.getHostAddress(), port);
+        }
+
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            Socket tcp = mTcpFactory.createSocket(address, port, localAddress, localPort);
+            return wrapTls(tcp, address.getHostAddress(), port);
+        }
+
+        private Socket wrapTls(Socket tcp, String host, int port) throws IOException {
+            try {
+                return mBase.createSocket(tcp, host, port, true);
+            } catch (IOException e) {
+                try {
+                    tcp.close();
+                } catch (IOException ignored) {
+                }
+                throw e;
+            }
+        }
+    }
+
+    private static SSLSocketFactory createSplittingSslFactory() {
+        try {
+            SSLSocketFactory base = (SSLSocketFactory) SSLSocketFactory.getDefault();
+            return new SplittingSSLSocketFactory(base, new AntiBlockSocketFactory());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private final Dns mFallbackDns;
     private final ConcurrentHashMap<String, CacheEntry> mCache = new ConcurrentHashMap<>();
     private final AtomicInteger mPreferredEndpoint = new AtomicInteger(0);
 
     public DoHResolver(Dns fallbackDns) {
         mFallbackDns = fallbackDns != null ? fallbackDns : Dns.SYSTEM;
+    }
+
+    static String[] getEndpoints() {
+        return Arrays.copyOf(DOH_ENDPOINTS, DOH_ENDPOINTS.length);
+    }
+
+    public void clearCache() {
+        mCache.clear();
+    }
+
+    public static List<InetAddress> filterIpv4Preferred(List<InetAddress> addrs) {
+        if (addrs == null || addrs.isEmpty()) {
+            return addrs;
+        }
+        List<InetAddress> v4 = new ArrayList<>(addrs.size());
+        for (InetAddress a : addrs) {
+            if (a instanceof Inet4Address) {
+                v4.add(a);
+            }
+        }
+        return v4.isEmpty() ? addrs : v4;
     }
 
     @Override
@@ -90,14 +231,18 @@ public final class DoHResolver implements Dns {
             return cached.addresses;
         }
 
+        // Prefer IPv4 (A records) to avoid un-bypassed/broken IPv6 routes on Russian networks.
         ParsedResponse parsed = queryWithFailover(key, QTYPE_A);
+        if (parsed == null || parsed.addresses.isEmpty()) {
+            parsed = queryDoTWithFailover(key, QTYPE_A);
+        }
         if (parsed == null || parsed.addresses.isEmpty()) {
             parsed = queryWithFailover(key, QTYPE_AAAA);
         }
 
         if (parsed != null && !parsed.addresses.isEmpty()) {
             long ttlMs = Math.max(MIN_TTL_MS, Math.min(MAX_TTL_MS, parsed.ttlSeconds * 1000L));
-            List<InetAddress> unmod = Collections.unmodifiableList(parsed.addresses);
+            List<InetAddress> unmod = Collections.unmodifiableList(filterIpv4Preferred(parsed.addresses));
             if (mCache.size() >= MAX_CACHE_ENTRIES) {
                 mCache.clear();
             }
@@ -105,15 +250,15 @@ public final class DoHResolver implements Dns {
             return unmod;
         }
 
-        // Fall back to configured resolver (Google UDP DNS), then system DNS.
+        // Fall back to configured resolver (Google UDP DNS), then system DNS — IPv4 preferred.
         try {
             List<InetAddress> fb = mFallbackDns.lookup(normalized);
             if (fb != null && !fb.isEmpty()) {
-                return fb;
+                return filterIpv4Preferred(fb);
             }
         } catch (UnknownHostException ignored) {
         }
-        return Dns.SYSTEM.lookup(normalized);
+        return filterIpv4Preferred(Dns.SYSTEM.lookup(normalized));
     }
 
     private ParsedResponse queryWithFailover(String host, int qtype) {
@@ -124,26 +269,138 @@ public final class DoHResolver implements Dns {
             return null;
         }
 
-        int start = Math.abs(mPreferredEndpoint.get()) % DOH_ENDPOINTS.length;
-        for (int i = 0; i < DOH_ENDPOINTS.length; i++) {
-            int idx = (start + i) % DOH_ENDPOINTS.length;
-            try {
-                byte[] resp = postDnsMessage(DOH_ENDPOINTS[idx], query);
-                ParsedResponse parsed = parseDnsResponse(resp, qtype);
-                if (parsed != null && !parsed.addresses.isEmpty()) {
-                    mPreferredEndpoint.set(idx);
-                    return parsed;
+        int n = DOH_ENDPOINTS.length;
+        int preferred = Math.abs(mPreferredEndpoint.get()) % n;
+
+        // 1. Fast path: try last-known working endpoint first.
+        try {
+            byte[] resp = postDnsMessage(DOH_ENDPOINTS[preferred], query);
+            ParsedResponse parsed = parseDnsResponse(resp, qtype);
+            if (parsed != null && !parsed.addresses.isEmpty()) {
+                return parsed;
+            }
+        } catch (IOException ignored) {
+        }
+
+        // 2. Hedged race over remaining endpoints in batches of 3 to fail over in ~2s instead of ~20s.
+        List<Integer> remaining = new ArrayList<>(n - 1);
+        for (int i = 1; i < n; i++) {
+            remaining.add((preferred + i) % n);
+        }
+
+        for (int start = 0; start < remaining.size(); start += RACE_BATCH_SIZE) {
+            int end = Math.min(remaining.size(), start + RACE_BATCH_SIZE);
+            CompletionService<EndpointResult> ecs = new ExecutorCompletionService<>(RACE_POOL);
+            List<Future<EndpointResult>> futures = new ArrayList<>(end - start);
+            for (int i = start; i < end; i++) {
+                final int idx = remaining.get(i);
+                futures.add(ecs.submit(() -> {
+                    byte[] resp = postDnsMessage(DOH_ENDPOINTS[idx], query);
+                    ParsedResponse parsed = parseDnsResponse(resp, qtype);
+                    if (parsed != null && !parsed.addresses.isEmpty()) {
+                        return new EndpointResult(idx, parsed);
+                    }
+                    return null;
+                }));
+            }
+
+            EndpointResult winner = null;
+            for (int i = 0; i < futures.size(); i++) {
+                try {
+                    Future<EndpointResult> f = ecs.take();
+                    EndpointResult r = f.get();
+                    if (r != null && r.parsed != null && !r.parsed.addresses.isEmpty()) {
+                        winner = r;
+                        break;
+                    }
+                } catch (Exception ignored) {
                 }
-            } catch (IOException ignored) {
-                // Try next DoH endpoint.
+            }
+            for (Future<EndpointResult> f : futures) {
+                if (!f.isDone()) {
+                    f.cancel(true);
+                }
+            }
+            if (winner != null) {
+                mPreferredEndpoint.set(winner.index);
+                return winner.parsed;
             }
         }
         return null;
     }
 
+    private ParsedResponse queryDoTWithFailover(String host, int qtype) {
+        byte[] query;
+        try {
+            query = encodeDnsQuery(host, qtype);
+        } catch (IOException e) {
+            return null;
+        }
+        CompletionService<ParsedResponse> ecs = new ExecutorCompletionService<>(RACE_POOL);
+        List<Future<ParsedResponse>> futures = new ArrayList<>(DOT_SERVERS.length);
+        for (final String server : DOT_SERVERS) {
+            futures.add(ecs.submit(() -> {
+                byte[] resp = queryDnsOverTls(server, query);
+                ParsedResponse parsed = parseDnsResponse(resp, qtype);
+                return (parsed != null && !parsed.addresses.isEmpty()) ? parsed : null;
+            }));
+        }
+        ParsedResponse winner = null;
+        for (int i = 0; i < futures.size(); i++) {
+            try {
+                ParsedResponse r = ecs.take().get();
+                if (r != null) {
+                    winner = r;
+                    break;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        for (Future<ParsedResponse> f : futures) {
+            if (!f.isDone()) {
+                f.cancel(true);
+            }
+        }
+        return winner;
+    }
+
+    private static byte[] queryDnsOverTls(String serverIp, byte[] query) throws IOException {
+        Socket tcp = new AntiBlockSocketFactory().createSocket();
+        tcp.setSoTimeout(DOT_TIMEOUT_MS);
+        try {
+            tcp.connect(new InetSocketAddress(serverIp, DOT_PORT), DOT_TIMEOUT_MS);
+            SSLSocketFactory sf = (SSLSocketFactory) SSLSocketFactory.getDefault();
+            try (SSLSocket tls = (SSLSocket) sf.createSocket(tcp, serverIp, DOT_PORT, true)) {
+                tls.setSoTimeout(DOT_TIMEOUT_MS);
+                tls.startHandshake();
+                DataOutputStream dos = new DataOutputStream(tls.getOutputStream());
+                dos.writeShort(query.length);
+                dos.write(query);
+                dos.flush();
+
+                DataInputStream dis = new DataInputStream(tls.getInputStream());
+                int respLen = dis.readUnsignedShort();
+                if (respLen <= 0 || respLen > MAX_RESPONSE_BYTES) {
+                    throw new IOException("Invalid DoT response length: " + respLen);
+                }
+                byte[] resp = new byte[respLen];
+                dis.readFully(resp);
+                return resp;
+            }
+        } finally {
+            try {
+                tcp.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
     private static byte[] postDnsMessage(String endpoint, byte[] query) throws IOException {
         HttpsURLConnection conn = (HttpsURLConnection) new URL(endpoint).openConnection(Proxy.NO_PROXY);
         try {
+            if (DOH_SSL_FACTORY != null) {
+                conn.setSSLSocketFactory(DOH_SSL_FACTORY);
+            }
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);

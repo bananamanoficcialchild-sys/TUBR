@@ -22,8 +22,9 @@
 #include "params.h"
 #include "proxy.h"
 
-extern int ciadpi_parse_args(int argc, char **argv);
-extern void clear_params(void);
+extern int parse_args(int argc, char **argv);
+extern int init(void);
+extern void clear_params(char *line, char **argv);
 extern int optind;
 extern int opterr;
 #ifdef __ANDROID__
@@ -48,7 +49,6 @@ static void free_saved_argv(void) {
 static void reset_global_params(void) {
     struct params defaults = {
         .await_int = 10,
-        .cache_ttl = 100800,
         .ipv6 = 1,
         .resolve = 1,
         .udp = 1,
@@ -84,7 +84,7 @@ Java_com_liskovsoft_sharedutils_okhttp_NativeCiadpi_nativeCreateSocket(
         return -1;
     }
 
-    clear_params();
+    clear_params(NULL, NULL);
     free_saved_argv();
     reset_global_params();
 
@@ -117,21 +117,33 @@ Java_com_liskovsoft_sharedutils_okhttp_NativeCiadpi_nativeCreateSocket(
         }
     }
 
-    /* Reset getopt state before re-parsing args on restart. */
-    optind = 1;
+    /* Reset getopt_long state before re-parsing args on restart/strategy switch. */
     opterr = 0;
 #ifdef __ANDROID__
+    optind = 1;
     optreset = 1;
+#else
+    optind = 0;
 #endif
 
     /* Keep argv alive for the lifetime of the proxy loop because ciadpi stores optarg pointers. */
     g_argv = argv;
     g_argc = argc;
 
-    int rc = ciadpi_parse_args(argc, argv);
+    int rc = parse_args(argc, argv);
     if (rc != 0) {
-        LOGE("ciadpi_parse_args failed with code %d", rc);
-        clear_params();
+        LOGE("parse_args failed with code %d (argc=%d)", rc, argc);
+        for (int i = 0; i < argc; i++) {
+            LOGE("  argv[%d]=%s", i, argv[i]);
+        }
+        clear_params(NULL, NULL);
+        free_saved_argv();
+        return -1;
+    }
+
+    if (init() < 0) {
+        LOGE("ciadpi init() failed: errno=%d", errno);
+        clear_params(NULL, NULL);
         free_saved_argv();
         return -1;
     }
@@ -145,7 +157,7 @@ Java_com_liskovsoft_sharedutils_okhttp_NativeCiadpi_nativeCreateSocket(
     int fd = listen_socket(&params.laddr);
     if (fd < 0) {
         LOGE("listen_socket failed: errno=%d", errno);
-        clear_params();
+        clear_params(NULL, NULL);
         free_saved_argv();
         return -1;
     }
@@ -156,7 +168,7 @@ Java_com_liskovsoft_sharedutils_okhttp_NativeCiadpi_nativeCreateSocket(
     if (getsockname(fd, (struct sockaddr *)&bound, &bound_len) != 0) {
         LOGE("getsockname failed: errno=%d", errno);
         close(fd);
-        clear_params();
+        clear_params(NULL, NULL);
         free_saved_argv();
         return -1;
     }
@@ -164,7 +176,7 @@ Java_com_liskovsoft_sharedutils_okhttp_NativeCiadpi_nativeCreateSocket(
     int port = (int)ntohs(bound.sin_port);
     if (port <= 0) {
         close(fd);
-        clear_params();
+        clear_params(NULL, NULL);
         free_saved_argv();
         return -1;
     }
@@ -190,7 +202,7 @@ Java_com_liskovsoft_sharedutils_okhttp_NativeCiadpi_nativeStartLoop(
 
     int rc = start_event_loop(fd);
     atomic_store(&g_srv_fd, -1);
-    clear_params();
+    clear_params(NULL, NULL);
     free_saved_argv();
     return (jint)rc;
 }

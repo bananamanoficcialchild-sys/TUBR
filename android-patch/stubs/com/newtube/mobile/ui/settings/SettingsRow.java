@@ -18,6 +18,10 @@ public final class SettingsRow {
         }
     }
 
+    public interface Action {
+        void run(SettingsPageFragment settingsPageFragment);
+    }
+
     public interface Toggle {
         void set(boolean on);
     }
@@ -34,6 +38,10 @@ public final class SettingsRow {
     }
 
     public static SettingsRow header(CharSequence title) {
+        return null;
+    }
+
+    public static SettingsRow action(CharSequence title, CharSequence summary, Action action) {
         return null;
     }
 

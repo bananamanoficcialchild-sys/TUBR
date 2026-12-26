@@ -213,8 +213,10 @@ def main():
     assert any("tubr" in t.lower() for t in settings_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {settings_texts[:30]}"
     ab_node = find_node_by_text(root_top, "Anti-block")
     assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {settings_texts[:30]}"
+    strat_node = find_node_by_text(root_top, "Bypass strategy")
+    assert strat_node is not None, f"Expected 'Bypass strategy' row right below Anti-block! Visible: {settings_texts[:30]}"
     root = root_top
-    print("[OK] Found 'Anti-block' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
+    print("[OK] Found 'Anti-block', 'Bypass strategy' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
 
     print("[6/7] Testing live Anti-block toggle...")
     before = find_switch_checked_for_row(root, "Anti-block")
@@ -223,13 +225,13 @@ def main():
     adb("shell", "input", "tap", str(cx), str(cy))
 
     outcome = None
-    for sec in range(1, 20):
+    for sec in range(1, 45):
         time.sleep(1.0)
         check_logcat_clean(pkg, f"anti-block probe +{sec}s")
         ui = dump_ui()
         texts = find_all_texts(ui)
-        if any("Testing anti-block" in t for t in texts):
-            print(f"  ... still testing (+{sec}s)")
+        if any("Testing anti-block" in t or "Testing strategy" in t for t in texts):
+            print(f"  ... still testing (+{sec}s): {[t for t in texts if 'Testing' in t][:2]}")
             continue
         if any("couldn't connect" in t.lower() or "turn on a vpn" in t.lower() for t in texts):
             outcome = "failed_dialog"
@@ -320,6 +322,9 @@ def main():
     assert any("Подключение" in t or "Антиблок" in t for t in ru_texts), (
         f"Expected Russian Anti-block header/row on Settings screen! Got: {ru_texts[:30]}"
     )
+    assert any("Стратегия обхода" in t for t in ru_texts), (
+        f"Expected Russian 'Стратегия обхода' row on Settings screen! Got: {ru_texts[:30]}"
+    )
     forbidden_en = [
         "Connection & bypass",
         "Look & feel",
@@ -330,6 +335,7 @@ def main():
         "Data & system",
         "Nerd stuff",
         "Anti-block",
+        "Bypass strategy",
     ]
     leftovers = [t for t in ru_texts if t in forbidden_en]
     assert not leftovers, f"Found untranslated English labels in Russian Settings: {leftovers}. All visible: {ru_texts[:30]}"

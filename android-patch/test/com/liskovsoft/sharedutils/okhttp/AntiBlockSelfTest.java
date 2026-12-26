@@ -575,6 +575,154 @@ public final class AntiBlockSelfTest {
         pass("testSettingsTranslator");
     }
 
+    private static void testAllStrategiesParseAndProxy() throws Exception {
+        assertTrue("native ciadpi must be available in host test", NativeCiadpi.isAvailable());
+        List<AntiBlockStrategies.Strategy> all = AntiBlockStrategies.all();
+        assertEquals("expected 12 total strategies", 12, all.size());
+        byte[] hello = buildSyntheticClientHello("www.youtube.com");
+        byte[] serverHello = new byte[] {
+                0x16, 0x03, 0x03, 0x00, 0x2A,
+                0x02, 0x00, 0x00, 0x26,
+                0x03, 0x03,
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+                0x00, 0x13, 0x01, 0x00
+        };
+        int nativeCount = 0;
+        for (AntiBlockStrategies.Strategy s : all) {
+            if (!s.useNativeCiadpi) {
+                continue;
+            }
+            nativeCount++;
+            int port = NativeCiadpi.restartWithArgs(s.getArgs());
+            assertTrue("strategy " + s.id + " must bind cleanly (port=" + port + ")", port > 0);
+            AtomicReference<byte[]> received = new AtomicReference<>();
+            AtomicReference<Throwable> srvErr = new AtomicReference<>();
+            try (ServerSocket srv = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+                int targetPort = srv.getLocalPort();
+                Thread t = new Thread(() -> {
+                    try (Socket cli = srv.accept();
+                         InputStream in = cli.getInputStream();
+                         OutputStream out = cli.getOutputStream()) {
+                        cli.setSoTimeout(3000);
+                        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                        byte[] tmp = new byte[512];
+                        while (buf.size() < hello.length - 5) {
+                            int n = in.read(tmp);
+                            if (n < 0) break;
+                            buf.write(tmp, 0, n);
+                        }
+                        received.set(buf.toByteArray());
+                        out.write(serverHello);
+                        out.flush();
+                    } catch (Throwable e) {
+                        srvErr.set(e);
+                    }
+                });
+                t.start();
+                AntiBlockSocketFactory sf = AntiBlockSocketFactory.forLoopbackTest(port);
+                try (Socket sock = sf.createSocket("127.0.0.1", targetPort)) {
+                    sock.setSoTimeout(3000);
+                    OutputStream os = sock.getOutputStream();
+                    os.write(hello);
+                    os.flush();
+                    InputStream is = sock.getInputStream();
+                    byte[] reply = new byte[serverHello.length];
+                    int read = 0;
+                    while (read < reply.length) {
+                        int n = is.read(reply, read, reply.length - read);
+                        if (n < 0) break;
+                        read += n;
+                    }
+                    assertEquals("strategy " + s.id + " reply len", serverHello.length, read);
+                }
+                t.join(4000);
+            }
+            byte[] raw = received.get();
+            assertTrue("strategy " + s.id + " proxied bytes received", raw != null && raw.length >= hello.length - 5);
+        }
+        NativeCiadpi.stop();
+        assertEquals("expected 11 native strategies", 11, nativeCount);
+        pass("testAllStrategiesParseAndProxy");
+    }
+
+    private static void testDoHEndpointsAndIpv4Preferred() throws Exception {
+        String[] eps = DoHResolver.getEndpoints();
+        assertTrue("at least 8 DoH endpoints", eps.length >= 8);
+        assertEquals("AdGuard first (RU-friendly)", "https://94.140.14.14/dns-query", eps[0]);
+        int cfIdx = -1;
+        for (int i = 0; i < eps.length; i++) {
+            if (eps[i].contains("1.1.1.1")) {
+                cfIdx = i;
+                break;
+            }
+        }
+        assertTrue("Cloudflare placed after AdGuard/Quad9/Google", cfIdx >= 6);
+
+        InetAddress v4 = InetAddress.getByName("142.250.74.14");
+        InetAddress v6 = InetAddress.getByName("2a00:1450:400e:80f::200e");
+        List<InetAddress> mixed = DoHResolver.filterIpv4Preferred(Arrays.asList(v6, v4));
+        assertEquals("mixed returns IPv4 only", 1, mixed.size());
+        assertEquals("mixed keeps v4", v4, mixed.get(0));
+
+        List<InetAddress> v6Only = DoHResolver.filterIpv4Preferred(Collections.singletonList(v6));
+        assertEquals("IPv6-only preserved", 1, v6Only.size());
+        assertEquals("keeps v6", v6, v6Only.get(0));
+        pass("testDoHEndpointsAndIpv4Preferred");
+    }
+
+    private static void testMultiStrategySelectionPolicy() {
+        List<AntiBlockStrategies.Strategy> list = AntiBlockStrategies.all().subList(0, 5);
+        // Case 1: #1 fails, #2 passes fast -> stops immediately at tested=2.
+        com.newtube.mobile.ui.settings.AntiBlockTester.Result r1 =
+                com.newtube.mobile.ui.settings.AntiBlockTester.Policy.runMultiStrategyProbe(
+                        list,
+                        s -> {
+                            if (s.id.equals(list.get(0).id)) {
+                                return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                        false, false, 100, 0, "RST", s.shortName, s.id, s.shortName, 1);
+                            }
+                            return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                    true, false, 450, 350, null, s.shortName, s.id, s.shortName, 1);
+                        },
+                        null);
+        assertTrue("r1 ok", r1.ok);
+        assertEquals("r1 picked #2", list.get(1).id, r1.strategyId);
+        assertEquals("r1 short-circuited after 2", 2, r1.testedCount);
+
+        // Case 2: #1 slow pass (40 KB/s), #2 faster pass (90 KB/s) -> prefers #2.
+        com.newtube.mobile.ui.settings.AntiBlockTester.Result r2 =
+                com.newtube.mobile.ui.settings.AntiBlockTester.Policy.runMultiStrategyProbe(
+                        list,
+                        s -> {
+                            if (s.id.equals(list.get(0).id)) {
+                                return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                        true, false, 900, 40, null, s.shortName, s.id, s.shortName, 1);
+                            }
+                            if (s.id.equals(list.get(1).id)) {
+                                return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                        true, false, 700, 90, null, s.shortName, s.id, s.shortName, 1);
+                            }
+                            return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                    false, false, 0, 0, "Timeout", s.shortName, s.id, s.shortName, 1);
+                        },
+                        null);
+        assertTrue("r2 ok", r2.ok);
+        assertEquals("r2 picked faster #2", list.get(1).id, r2.strategyId);
+
+        // Case 3: all fail -> ok=false, testedCount=5.
+        com.newtube.mobile.ui.settings.AntiBlockTester.Result r3 =
+                com.newtube.mobile.ui.settings.AntiBlockTester.Policy.runMultiStrategyProbe(
+                        list,
+                        s -> new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                false, false, 0, 0, "SocketTimeoutException", s.shortName, s.id, s.shortName, 1),
+                        null);
+        assertTrue("r3 failed", !r3.ok);
+        assertEquals("r3 tested all 5", 5, r3.testedCount);
+        assertEquals("r3 preserves error", "SocketTimeoutException", r3.errorDetail);
+        pass("testMultiStrategySelectionPolicy");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -583,6 +731,9 @@ public final class AntiBlockSelfTest {
         testRealLoopbackTlsRecordSplit();
         testDoHWireCodec();
         testNativeCiadpiLoopbackAndRestart();
+        testAllStrategiesParseAndProxy();
+        testDoHEndpointsAndIpv4Preferred();
+        testMultiStrategySelectionPolicy();
         testDynamicSocketFactoryAndDns();
         testUpdateGate();
         testAutoSuggestDecisionAndParsing();

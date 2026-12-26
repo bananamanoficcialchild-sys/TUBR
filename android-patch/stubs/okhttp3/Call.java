@@ -4,4 +4,6 @@ import java.io.IOException;
 
 public interface Call {
     Response execute() throws IOException;
+    void enqueue(Callback responseCallback);
+    void cancel();
 }

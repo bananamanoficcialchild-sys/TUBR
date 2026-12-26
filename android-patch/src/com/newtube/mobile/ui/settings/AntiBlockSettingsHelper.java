@@ -8,14 +8,17 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import com.liskovsoft.sharedutils.okhttp.AntiBlockStrategies;
 import com.newtube.mobile.ui.common.AntiBlockPrefs;
 import com.newtube.mobile.ui.common.MobileSnackbar;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Adds and handles the Anti-block toggle inside v1.17.35's Settings -> Advanced -> Network page.
+ * Adds and handles the Anti-block toggle and Bypass strategy picker inside Tubr's Settings
+ * (both top-level Connection & bypass section and Advanced -> Network).
  */
 public final class AntiBlockSettingsHelper {
     private static WeakReference<SettingsPageFragment> sActivePage;
@@ -41,18 +44,77 @@ public final class AntiBlockSettingsHelper {
 
     public static void appendRow(final Context context, List<SettingsRow> rows) {
         AntiBlockStrings.Pack s = AntiBlockStrings.get(context);
-        SettingsRow row = SettingsRow.toggle(
+        SettingsRow toggleRow = SettingsRow.toggle(
                 s.title,
                 s.summary,
                 () -> AntiBlockPrefs.isEnabled(context),
                 on -> handleToggle(context, on)
         );
-        row.keywords("anti block antiblock russia dpi bypass vpn throttle unblock slow " + s.extraKeywords);
-        rows.add(row);
+        toggleRow.keywords("anti block antiblock russia dpi bypass vpn throttle unblock slow " + s.extraKeywords);
+        rows.add(toggleRow);
+
+        String activeName = AntiBlockStrategies.byId(AntiBlockPrefs.getStrategyId(context)).shortName;
+        String strategySummary = String.format(Locale.ROOT, s.strategyRowSummaryFmt, activeName);
+        SettingsRow strategyRow = SettingsRow.action(
+                s.strategyRowTitle,
+                strategySummary,
+                page -> showStrategyPicker(page != null && page.isAdded() ? page.requireContext() : context)
+        );
+        strategyRow.keywords("strategy bypass dpi auto tune ciadpi sni " + s.extraKeywords);
+        rows.add(strategyRow);
     }
 
     public static int proxyDataSource(Context context, boolean proxyOn) {
         return (proxyOn || AntiBlockPrefs.isEnabled(context)) ? 1 : 2;
+    }
+
+    private static Context resolveUiContext(Context fallback) {
+        SettingsPageFragment page = getActivePage();
+        if (page != null && page.isAdded()) {
+            Activity a = page.getActivity();
+            if (a != null && !a.isFinishing() && !a.isDestroyed()) {
+                return page.requireContext();
+            }
+            return null;
+        }
+        if (fallback instanceof Activity) {
+            Activity a = (Activity) fallback;
+            if (a.isFinishing() || a.isDestroyed()) {
+                return null;
+            }
+        }
+        return fallback;
+    }
+
+    public static void showStrategyPicker(final Context context) {
+        final Context uiContext = resolveUiContext(context);
+        if (!(uiContext instanceof Activity)) {
+            return;
+        }
+        final AntiBlockStrings.Pack s = AntiBlockStrings.get(uiContext);
+        final List<AntiBlockStrategies.Strategy> strategies = AntiBlockStrategies.all();
+        final String currentId = AntiBlockPrefs.getStrategyId(uiContext);
+
+        final CharSequence[] labels = new CharSequence[strategies.size() + 1];
+        labels[0] = s.strategyAutoFind;
+        for (int i = 0; i < strategies.size(); i++) {
+            AntiBlockStrategies.Strategy st = strategies.get(i);
+            String prefix = st.id.equals(currentId) ? "\u2713 " : "";
+            labels[i + 1] = prefix + st.shortName;
+        }
+
+        new AlertDialog.Builder(uiContext)
+                .setTitle(s.strategyPickerTitle)
+                .setItems(labels, (dialog, which) -> {
+                    if (which == 0) {
+                        runProbeAndApply(uiContext, null, true);
+                    } else {
+                        AntiBlockStrategies.Strategy chosen = strategies.get(which - 1);
+                        runProbeAndApply(uiContext, chosen.id, false);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     public static void handleToggle(final Context context, boolean on) {
@@ -65,28 +127,23 @@ public final class AntiBlockSettingsHelper {
             return;
         }
 
-        // Revert temporarily while testing so Settings shows OFF until the probe passes.
+        // Revert temporarily while testing so Settings shows OFF until a strategy passes.
         if (AntiBlockPrefs.isEnabled(context)) {
             AntiBlockPrefs.apply(context, false);
         }
 
-        Context uiContext = context;
-        if (page != null && page.isAdded()) {
-            Activity a = page.getActivity();
-            if (a == null || a.isFinishing() || a.isDestroyed()) {
-                return;
-            }
-            uiContext = page.requireContext();
-        } else if (uiContext instanceof Activity) {
-            Activity a = (Activity) uiContext;
-            if (a.isFinishing() || a.isDestroyed()) {
-                return;
-            }
+        runProbeAndApply(context, null, true);
+    }
+
+    private static void runProbeAndApply(final Context context, final String fixedStrategyId, final boolean autoScanAll) {
+        final Context dialogCtx = resolveUiContext(context);
+        if (dialogCtx == null) {
+            return;
         }
 
-        final Context dialogCtx = uiContext;
         final AntiBlockStrings.Pack strings = AntiBlockStrings.get(dialogCtx);
         AlertDialog dialog = null;
+        TextView progressLabel = null;
         if (dialogCtx instanceof Activity) {
             int pad = Math.round(24 * dialogCtx.getResources().getDisplayMetrics().density);
             LinearLayout content = new LinearLayout(dialogCtx);
@@ -94,12 +151,12 @@ public final class AntiBlockSettingsHelper {
             content.setPadding(pad, pad, pad, pad);
             content.setGravity(Gravity.CENTER_VERTICAL);
             content.addView(new ProgressBar(dialogCtx));
-            TextView label = new TextView(dialogCtx);
-            label.setText(strings.testing);
+            progressLabel = new TextView(dialogCtx);
+            progressLabel.setText(strings.testing);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.setMarginStart(Math.round(16 * dialogCtx.getResources().getDisplayMetrics().density));
-            content.addView(label, lp);
+            content.addView(progressLabel, lp);
 
             dialog = new AlertDialog.Builder(dialogCtx)
                     .setView(content)
@@ -108,7 +165,13 @@ public final class AntiBlockSettingsHelper {
         }
 
         final AlertDialog testingDialog = dialog;
-        AntiBlockTester.testAsync(result -> {
+        final TextView labelView = progressLabel;
+        final AntiBlockTester.ProgressCallback progressCb = (index, total, name) -> {
+            if (labelView != null) {
+                labelView.setText(String.format(Locale.ROOT, strings.testingStrategyFmt, index, total, name));
+            }
+        };
+        final AntiBlockTester.Callback completeCb = result -> {
             if (testingDialog != null) {
                 try {
                     if (testingDialog.isShowing()) {
@@ -130,12 +193,12 @@ public final class AntiBlockSettingsHelper {
             }
 
             if (result.ok) {
-                AntiBlockPrefs.apply(dialogCtx, true);
+                AntiBlockPrefs.apply(dialogCtx, true, result.strategyId);
                 if (active != null && active.isAdded()) {
                     active.rebuild();
                 }
                 MobileSnackbar.show(dialogCtx,
-                        String.format(java.util.Locale.ROOT, strings.enabledFmt, result.engineLabel, result.latencyMs, result.speedKbps),
+                        String.format(Locale.ROOT, strings.enabledFmt, result.strategyName, result.latencyMs, result.speedKbps),
                         null, null);
             } else {
                 AntiBlockPrefs.apply(dialogCtx, false);
@@ -145,14 +208,23 @@ public final class AntiBlockSettingsHelper {
                 if (dialogCtx instanceof Activity) {
                     Activity a = (Activity) dialogCtx;
                     if (!a.isFinishing() && !a.isDestroyed()) {
+                        String detail = String.format(Locale.ROOT, strings.failedDetailFmt,
+                                result.testedCount,
+                                result.errorDetail != null ? result.errorDetail : "Unknown");
                         new AlertDialog.Builder(dialogCtx)
                                 .setTitle(strings.failedTitle)
-                                .setMessage(strings.failedMessage)
+                                .setMessage(strings.failedMessage + "\n\n" + detail)
                                 .setPositiveButton(android.R.string.ok, null)
                                 .show();
                     }
                 }
             }
-        });
+        };
+
+        if (autoScanAll) {
+            AntiBlockTester.testAllStrategiesAsync(AntiBlockPrefs.getStrategyId(dialogCtx), progressCb, completeCb);
+        } else {
+            AntiBlockTester.testSingleStrategyAsync(fixedStrategyId, progressCb, completeCb);
+        }
     }
 }

@@ -14,6 +14,7 @@ public class OkHttpClient {
         public Builder() {}
 
         public Builder dns(Dns dns) { return this; }
+        public Builder addInterceptor(Interceptor interceptor) { return this; }
         public Builder connectTimeout(long timeout, TimeUnit unit) { return this; }
         public Builder readTimeout(long timeout, TimeUnit unit) { return this; }
         public Builder writeTimeout(long timeout, TimeUnit unit) { return this; }

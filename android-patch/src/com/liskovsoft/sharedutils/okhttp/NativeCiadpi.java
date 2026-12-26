@@ -1,25 +1,20 @@
 package com.liskovsoft.sharedutils.okhttp;
 
+import java.util.Arrays;
+
 /**
- * JNI lifecycle wrapper for the embedded native ciadpi (hufrea/byedpi v0.17.3, MIT) DPI bypass
+ * JNI lifecycle wrapper for the embedded native ciadpi (hufrea/byedpi @ 306b65d4, MIT) DPI bypass
  * engine. Runs strictly on a local loopback ephemeral port (127.0.0.1:0) with zero root, zero
  * Android VpnService permission, and zero external servers.
  */
 public final class NativeCiadpi {
     private static final String TAG = "AntiBlock";
 
-    private static final String[] DEFAULT_ARGS = new String[] {
-            "ciadpi", "-i", "127.0.0.1", "-N", "-U", "-c", "256", "-L", "3", "-T", "3",
-            "--tlsrec", "1+s", "--split", "0+sm",
-            "--auto", "torst,ssl_err", "--disorder", "1", "--tlsrec", "1+s",
-            "--auto", "torst,ssl_err", "--disoob", "1+s", "--tlsrec", "3+s",
-            "--auto", "torst,ssl_err", "--split", "1", "--split", "1+s", "--split", "0+sm", "--split", "-1+se", "--tlsrec", "1+s",
-            "--auto", "torst,ssl_err", "--fake", "-1+s", "--ttl", "5", "--fake-sni", "www.google.com", "--fake-tls-mod", "rand", "--tlsrec", "1+s",
-            "--auto", "torst,ssl_err", "--oob", "1+s"
-    };
-
     private static final boolean sAvailable;
     private static volatile int sPort = -1;
+    private static volatile String sActiveStrategyId = AntiBlockStrategies.defaultStrategy().id;
+    private static volatile String[] sActiveArgs = AntiBlockStrategies.defaultStrategy().getArgs();
+    private static volatile boolean sUseNative = AntiBlockStrategies.defaultStrategy().useNativeCiadpi;
     private static Thread sLoopThread;
 
     static {
@@ -62,8 +57,45 @@ public final class NativeCiadpi {
         return sPort > 0;
     }
 
+    public static String getConfiguredStrategyId() {
+        return sActiveStrategyId;
+    }
+
+    public static boolean isNativeConfigured() {
+        return sUseNative;
+    }
+
+    public static synchronized void setConfiguredStrategy(String strategyId) {
+        AntiBlockStrategies.Strategy s = AntiBlockStrategies.byId(strategyId);
+        boolean changed = !s.id.equals(sActiveStrategyId)
+                || sUseNative != s.useNativeCiadpi
+                || !Arrays.equals(sActiveArgs, s.getArgs());
+        sActiveStrategyId = s.id;
+        sUseNative = s.useNativeCiadpi;
+        sActiveArgs = s.getArgs();
+
+        if (!changed) {
+            return;
+        }
+        if (!sUseNative) {
+            stop();
+        } else if (isRunning()) {
+            restartWithArgs(sActiveArgs);
+        }
+    }
+
     public static synchronized int ensureStarted() {
-        return ensureStarted(DEFAULT_ARGS);
+        return ensureStartedForConfiguredStrategy();
+    }
+
+    public static synchronized int ensureStartedForConfiguredStrategy() {
+        if (!sUseNative) {
+            if (isRunning()) {
+                stop();
+            }
+            return -1;
+        }
+        return ensureStarted(sActiveArgs);
     }
 
     public static synchronized int ensureStarted(String[] args) {
@@ -74,17 +106,12 @@ public final class NativeCiadpi {
             return -1;
         }
         if (sLoopThread != null && sLoopThread.isAlive()) {
-            try {
-                nativeStop();
-                sLoopThread.join(1500);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            sLoopThread = null;
+            stopLoopLocked();
         }
+        String[] effective = (args != null && args.length > 0) ? args : AntiBlockStrategies.defaultStrategy().getArgs();
         int port;
         try {
-            port = nativeCreateSocket(args != null ? args : DEFAULT_ARGS);
+            port = nativeCreateSocket(effective);
         } catch (Throwable t) {
             safeLog("NativeCiadpi create failed: " + t.getMessage());
             return -1;
@@ -93,6 +120,7 @@ public final class NativeCiadpi {
             safeLog("NativeCiadpi bind failed (port=" + port + ")");
             return -1;
         }
+        sActiveArgs = Arrays.copyOf(effective, effective.length);
         sPort = port;
         Thread t = new Thread(() -> {
             try {
@@ -106,11 +134,32 @@ public final class NativeCiadpi {
         t.setDaemon(true);
         sLoopThread = t;
         t.start();
-        safeLog("NativeCiadpi started on 127.0.0.1:" + port);
+        safeLog("NativeCiadpi started on 127.0.0.1:" + port + " (strategy=" + sActiveStrategyId + ")");
         return port;
     }
 
+    public static synchronized int restartWithArgs(String[] args) {
+        stop();
+        if (args == null || args.length == 0) {
+            return -1;
+        }
+        return ensureStarted(args);
+    }
+
+    public static synchronized int restartForConfiguredStrategy() {
+        stop();
+        if (!sUseNative) {
+            return -1;
+        }
+        return ensureStarted(sActiveArgs);
+    }
+
     public static synchronized void stop() {
+        stopLoopLocked();
+        safeLog("NativeCiadpi stopped");
+    }
+
+    private static void stopLoopLocked() {
         Thread t = sLoopThread;
         int port = sPort;
         if (port <= 0 && (t == null || !t.isAlive())) {
@@ -125,13 +174,12 @@ public final class NativeCiadpi {
         }
         if (t != null && t != Thread.currentThread()) {
             try {
-                t.join(1500);
+                t.join(2000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         }
         sLoopThread = null;
         sPort = -1;
-        safeLog("NativeCiadpi stopped");
     }
 }

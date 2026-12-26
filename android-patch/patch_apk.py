@@ -197,6 +197,50 @@ def hook_app_version_checker(unpacked):
     replace_method_region(path, "triggerFromJson(Lorg/json/JSONObject;)V", tx)
 
 
+def hook_media3_source_factory(unpacked):
+    path = find_single(unpacked, "com/newtube/mobile/player/Media3SourceFactory.smali")
+
+    def tx(body):
+        anchor = "    const-class v0, Lcom/newtube/mobile/player/Media3SourceFactory;\n\n    monitor-enter v0\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique monitor-enter anchor in Media3SourceFactory.shouldBypassCronet")
+        inject = (
+            "    invoke-static {}, Lcom/liskovsoft/sharedutils/okhttp/AntiBlockHook;->shouldBypassCronet()Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_stock\n\n"
+            "    const/4 v0, 0x1\n\n"
+            "    return v0\n\n"
+            "    :cond_ab_stock\n"
+            + anchor
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(path, "public static declared-synchronized shouldBypassCronet(Landroid/content/Context;)Z", tx)
+
+
+def hook_glide_module(unpacked):
+    path = find_single(unpacked, "com/newtube/mobile/NewTubeGlideModule.smali")
+    with open(path, "r", encoding="utf-8") as f:
+        text = f.read()
+    if "registerComponents(" in text:
+        raise RuntimeError("NewTubeGlideModule.smali already defines registerComponents()")
+    method = (
+        "\n.method public registerComponents(Landroid/content/Context;Lcom/bumptech/glide/Glide;Lcom/bumptech/glide/Registry;)V\n"
+        "    .locals 0\n"
+        '    .param p1, "context"    # Landroid/content/Context;\n'
+        '    .param p2, "glide"    # Lcom/bumptech/glide/Glide;\n'
+        '    .param p3, "registry"    # Lcom/bumptech/glide/Registry;\n'
+        "\n"
+        "    invoke-static {p3}, Lcom/newtube/mobile/GlideOkHttpUrlLoader;->register(Lcom/bumptech/glide/Registry;)V\n"
+        "\n"
+        "    return-void\n"
+        ".end method\n"
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text + method)
+    print("  [hooked] NewTubeGlideModule.smali :: registerComponents")
+
+
 def hook_launch_overlay(unpacked):
     path = find_single(unpacked, "com/newtube/mobile/ui/common/LiquidGlassLaunchOverlay.smali")
 
@@ -773,6 +817,8 @@ def main():
         hook_mobile_main_application(unpacked)
         hook_okhttp_commons(unpacked)
         hook_media_http_client(unpacked)
+        hook_media3_source_factory(unpacked)
+        hook_glide_module(unpacked)
         hook_settings_page_fragment(unpacked)
         hook_player_pages(unpacked)
         hook_settings_pages_root(unpacked)

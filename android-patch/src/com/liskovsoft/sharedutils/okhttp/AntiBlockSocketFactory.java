@@ -55,7 +55,11 @@ public class AntiBlockSocketFactory extends SocketFactory {
 
     private int resolveCiadpiPort() {
         if (mExplicitCiadpiPort == USE_ACTIVE_PORT) {
-            return NativeCiadpi.getActivePort();
+            int port = NativeCiadpi.getActivePort();
+            if (port <= 0 && AntiBlockHook.isEnabled() && NativeCiadpi.isNativeConfigured()) {
+                port = NativeCiadpi.ensureStartedForConfiguredStrategy();
+            }
+            return port;
         }
         return mExplicitCiadpiPort;
     }
@@ -640,6 +644,14 @@ public class AntiBlockSocketFactory extends SocketFactory {
             if (tlsRecords != null) {
                 out.write(tlsRecords[0]);
                 out.flush();
+                InetAddress remote = mSocket != null ? mSocket.getInetAddress() : null;
+                if (remote != null && !remote.isLoopbackAddress()) {
+                    try {
+                        Thread.sleep(2L);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 out.write(tlsRecords[1]);
                 out.flush();
                 return;

@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.6'
+        default: 'v1.0.7'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.6' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.7' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.6' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.7' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.6' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.7' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,10 +237,10 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Restored all 9 original v1.17.35 themes and default accents identically (removed the green accent override and restored the original default launch T red accent).",
-                  "Default theme #0 is named 'Tubr' instead of 'NewTUBE'; Gold, Purple, Ocean, Emerald, Rose, Sunset, Wallpaper, and Google Colors are all untouched.",
-                  "Keeps everything from v1.0.5: 100% translated Settings pages & 14 world languages, minimalist Red T logos, top-level Anti-block, Russian auto-suggest, embedded libciadpi.so + DoH, and gated antiBlockHash updates.",
-                  "Signed with TUBR's permanent release key — installs smoothly right over Tubr v1.0.5 and stays side-by-side next to NewTube v1.17.35."
+                  "Major Anti-block overhaul for 2026 Russian TSPU networks: upgraded embedded libciadpi.so to hufrea/byedpi Dec 2026 (306b65d4) with TLS handshake timeout (-W), conn detection (-A c), and bug fixes.",
+                  "Added 12 curated non-root Russian TSPU strategies (domestic ya.ru / vk.com / rutube.ru fake SNIs, DisOOB, Disorder cascades, small-buffer anti-throttle, TLS record split) with automatic benchmarking across youtube.com, youtubei.googleapis.com, and i.ytimg.com + manual 'Bypass strategy' picker in Settings.",
+                  "Fixed 3 critical leaks: routed Glide thumbnails & avatars (i.ytimg.com, yt3.ggpht.com) through Anti-block OkHttp, disabled Cronet/QUIC (UDP:443) in Media3SourceFactory when Anti-block is ON, and raised MediaHttpClient timeouts to 15s.",
+                  "Hardened DoH with Russian-friendly endpoint ordering (AdGuard/Quad9/Google/Mullvad before Cloudflare), hedged parallel failover, DPI-protected TLS transport, DoT TCP:853 fallback, strict IPv4-first filtering, cold-start race fix, and Wi-Fi/cellular recovery."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -263,7 +263,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.6' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.7' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -293,20 +293,25 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`**
-          - **Original themes & default accents restored:** Undid the \`v1.0.4\` green default accent changes and restored all 9 original \`v1.17.35\` themes and default colors identically (including the original Red **T** default launch animation color).
-          - **Renamed default theme to "Tubr":** Theme #0 is now labeled **Tubr** instead of **NewTUBE**, with all other themes (**Gold**, **Purple**, **Ocean**, **Emerald**, **Rose**, **Sunset**, **Wallpaper**, and **Google Colors**) completely unchanged.
-          - **Everything from \`v1.0.5\` preserved:** 100% translated Settings pages & 14 world languages, minimalist Red **T** launcher & top bar logos, zero leftover visible "NewTube" text, top-level Anti-block, Russian IP auto-suggest, embedded native \`libciadpi.so\`, Encrypted DoH, and gated \`antiBlockHash\` updates.
-          - **Seamless in-place upgrade:** Signed with the exact same permanent TUBR key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) — installs right over \`Tubr v1.0.5\` and stays side-by-side next to NewTube \`v1.17.35\`.
+          ### What's New in **Tubr \`$VER\`** — Major Anti-block Overhaul for Russia
+          - **Upgraded DPI Engine (\`byedpi\` Dec 2026 / \`306b65d4\`):** Adds TLS handshake timeout (\`-W\`), \`conn\` detection (\`-A c\`), TLS freeze handling, \`ssl_err\` & \`EMFILE\` fixes, and key-share bounds fixes.
+          - **12 Battle-Tested Strategies + Auto-Discovery:** Benchmarks 11 native \`ciadpi\` strategies (using domestic \`ya.ru\` / \`vk.com\` / \`rutube.ru\` fake SNIs, DisOOB, Disorder cascades, small-buffer anti-throttle) plus pure-Java TLS record split across \`www.youtube.com\`, \`youtubei.googleapis.com\`, and \`i.ytimg.com\`. Picks the fastest working strategy for your exact ISP/carrier and adds a **Bypass strategy** picker right below **Anti-block** in Settings (localized across all 14 languages).
+          - **Fixed 3 Critical Bypass Leaks:**
+            1. **Thumbnails & avatars (Glide):** Routed \`NewTubeGlideModule\` through \`GlideOkHttpUrlLoader\` so \`i.ytimg.com\` / \`yt3.ggpht.com\` go through Encrypted DoH + DPI bypass instead of raw \`HttpURLConnection\`.
+            2. **Video playback (QUIC / Cronet):** \`Media3SourceFactory.shouldBypassCronet()\` now disables QUIC/HTTP3 (UDP:443) whenever Anti-block is ON so streams stay on DPI-bypassed TCP.
+            3. **Media timeouts:** Raised \`MediaHttpClient\` connect/read/write timeouts to 15s when Anti-block is ON (untouched when OFF).
+          - **Hardened Encrypted DNS:** Reordered DoH endpoints for Russia (AdGuard, Quad9, Google, Mullvad before Cloudflare), added hedged parallel racing, DPI-protected TLS transport for DoH, DoT (TCP:853) fallback, and strict IPv4-first filtering.
+          - **Cold-start & network-switch recovery:** Lazy-starts \`ciadpi\` on early requests and auto-flushes DNS + \`ciadpi\` IP cache + socket pools when switching Wi-Fi ↔ cellular.
+          - **Everything from \`v1.0.6\` preserved:** All 9 original \`v1.17.35\` themes (default theme #0 named **Tubr**), Red **T** logos, 100% translated Settings pages & 14 world languages, Russian auto-suggest, gated \`antiBlockHash\` updates, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All 10 unit & host \`libciadpi.so\` tests (including \`testSettingsTranslator\`) + branding XML checks + all 14 locale & 14 Settings i18n JSON pack validations passed.
+          - All 13 unit & host \`libciadpi.so\` tests (verifying all 11 native strategies parse & proxy TLS cleanly on \`byedpi @ 306b65d4\`, DoH IPv4-first ordering, and multi-strategy selection policy) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
           - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** installed NewTube \`v1.17.35\`, installed \`Tubr v1.0.5\`, upgraded in-place to \`Tubr $VER\`, verified English + **live Russian Settings translation with zero leftover English root labels**, confirmed top-level Anti-block + \`NativeCiadpi\` start/stop, zero crashes.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.6\` to \`Tubr $VER\`, English + Russian Settings verification (incl. **Bypass strategy** / **Стратегия обхода**), live Anti-block probe + \`NativeCiadpi\` start/stop, zero crashes.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

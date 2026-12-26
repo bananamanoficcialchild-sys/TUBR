@@ -5,42 +5,51 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="${1:?Usage: build_ciadpi.sh <out-dir> [--host-only]}"
 MODE="${2:-android}"
 
-BYEDPI_VER="0.17.3"
-TARBALL_URL="https://github.com/hufrea/byedpi/archive/refs/tags/v${BYEDPI_VER}.tar.gz"
+BYEDPI_COMMIT="306b65d4acb3d9b1bb253974867287fb677b13be"
+BYEDPI_SHORT="${BYEDPI_COMMIT:0:12}"
+TARBALL_URL="https://github.com/hufrea/byedpi/archive/${BYEDPI_COMMIT}.tar.gz"
 SRC_CACHE="$OUT_DIR/src"
-TARBALL="$SRC_CACHE/byedpi-${BYEDPI_VER}.tar.gz"
-SRC_DIR="$SRC_CACHE/byedpi-${BYEDPI_VER}"
+TARBALL="$OUT_DIR/byedpi-${BYEDPI_SHORT}.tar.gz"
+SRC_DIR="$SRC_CACHE/byedpi-${BYEDPI_COMMIT}"
 
 mkdir -p "$SRC_CACHE"
 if [ ! -f "$TARBALL" ]; then
-  echo "[ciadpi] Downloading hufrea/byedpi v${BYEDPI_VER}..."
+  echo "[ciadpi] Downloading hufrea/byedpi @ ${BYEDPI_SHORT}..."
   curl -fsSL -o "$TARBALL" "$TARBALL_URL"
 fi
 
-rm -rf "$SRC_DIR"
+rm -rf "$SRC_CACHE"/byedpi-*
 tar -xzf "$TARBALL" -C "$SRC_CACHE"
+SRC_DIR="$(find "$SRC_CACHE" -maxdepth 1 -type d -name 'byedpi-*' | head -n 1)"
+if [ -z "$SRC_DIR" ] || [ ! -d "$SRC_DIR" ]; then
+  echo "ERROR: Could not locate extracted byedpi directory under $SRC_CACHE" >&2
+  exit 1
+fi
 
-echo "[ciadpi] Patching main.c and proxy.c for JNI embedding..."
+echo "[ciadpi] Patching main.c and proxy.c for JNI embedding ($SRC_DIR)..."
 python3 - "$SRC_DIR" <<'PY'
 import os, re, sys
 
 src_dir = sys.argv[1]
 
-# 1. Patch main.c: expose ciadpi_parse_args(argc, argv) and return 0 right before run().
+# 1. Patch main.c: rename main() to ciadpi_cli_main() so JNI calls parse_args()/init()/clear_params() directly.
 main_path = os.path.join(src_dir, "main.c")
 with open(main_path, "r", encoding="utf-8") as f:
     main_src = f.read()
 
-main_src, n1 = re.subn(r"\bint\s+main\s*\(\s*int\s+argc\s*,\s*char\s*\*\*argv\s*\)", "int ciadpi_parse_args(int argc, char **argv)", main_src, count=1)
+main_src, n1 = re.subn(
+    r"\bint\s+main\s*\(\s*int\s+argc\s*,\s*char\s*\*\*argv\s*\)",
+    "int ciadpi_cli_main(int argc, char **argv)",
+    main_src,
+    count=1,
+)
 assert n1 == 1, f"Failed to rename main() in main.c (n1={n1})"
 
-run_marker = "    int status = run(&params.laddr);"
-assert main_src.count(run_marker) == 1, "Could not find unique run(&params.laddr) in main.c"
-main_src = main_src.replace(
-    run_marker,
-    "#ifdef ANDROID_JNI\n    return 0;\n#endif\n" + run_marker,
-    1,
-)
+# Ensure non-static visibility for parse_args, init, and clear_params (already non-static in 306b65d4).
+assert "int parse_args(int argc, char **argv)" in main_src, "parse_args signature changed!"
+assert "int init(void)" in main_src, "init signature changed!"
+assert "void clear_params(char *line, char **argv)" in main_src, "clear_params signature changed!"
+
 with open(main_path, "w", encoding="utf-8") as f:
     f.write(main_src)
 
