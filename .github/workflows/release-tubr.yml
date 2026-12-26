@@ -1,0 +1,302 @@
+name: Build and Release TUBR
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: 'Base NewTUBE release tag whose APKs to build TUBR from'
+        required: false
+        default: 'v1.17.35'
+      new_tag:
+        description: 'New TUBR release tag to publish'
+        required: false
+        default: 'v1.0.0'
+      antiblock_only:
+        description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout TUBR repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Run Anti-block unit tests (incl. host libciadpi.so & update gate)
+        run: |
+          chmod +x android-patch/run_tests.sh android-patch/build_patch.sh android-patch/patch_apk.py android-patch/emulator_e2e.py android-patch/native/build_ciadpi.sh
+          ./android-patch/run_tests.sh
+
+      - name: Build native libciadpi.so (Android NDK)
+        run: |
+          ./android-patch/native/build_ciadpi.sh "$RUNNER_TEMP/native-out"
+
+      - name: Decode permanent TUBR release keystore (refuse random keys)
+        env:
+          TUBR_KEYSTORE_BASE64: ${{ secrets.TUBR_KEYSTORE_BASE64 }}
+          TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
+          TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
+        run: |
+          if [ -z "$TUBR_KEYSTORE_BASE64" ] || [ -z "$TUBR_KEYSTORE_PASSWORD" ] || [ -z "$TUBR_KEY_ALIAS" ]; then
+            echo "ERROR: Missing permanent TUBR signing secrets! Refusing to generate a temporary keystore." >&2
+            exit 1
+          fi
+          printf '%s' "$TUBR_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tubr-release.keystore"
+          keytool -list -v -keystore "$RUNNER_TEMP/tubr-release.keystore" -storepass "$TUBR_KEYSTORE_PASSWORD" -alias "$TUBR_KEY_ALIAS" | grep -E "SHA256:"
+
+      - name: Download apktool 3.0.3
+        run: |
+          curl -fSL -o "$RUNNER_TEMP/apktool.jar" \
+            "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar"
+          java -jar "$RUNNER_TEMP/apktool.jar" --version
+
+      - name: Download base NewTUBE APKs and previous tubr.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/out"
+          BASE_VER="${BASE_TAG#v}"
+          for ABI in arm64-v8a armeabi-v7a x86 universal; do
+            FILE="NewTube_${BASE_VER}_${ABI}.apk"
+            curl -fSL -o "$RUNNER_TEMP/base/${FILE}" \
+              "https://github.com/bananamanoficcialchild-sys/NewTUBE/releases/download/${BASE_TAG}/${FILE}"
+          done
+          if LATEST_TAG="$(gh release view --repo bananamanoficcialchild-sys/TUBR --json tagName --jq '.tagName' 2>/dev/null)" && [ -n "$LATEST_TAG" ]; then
+            echo "LATEST_PUBLIC_TAG=$LATEST_TAG" >> "$GITHUB_ENV"
+            curl -fSL -o "$RUNNER_TEMP/base/tubr.json" \
+              "https://github.com/bananamanoficcialchild-sys/TUBR/releases/download/${LATEST_TAG}/tubr.json" || echo '{}' > "$RUNNER_TEMP/base/tubr.json"
+          else
+            echo "LATEST_PUBLIC_TAG=" >> "$GITHUB_ENV"
+            echo '{}' > "$RUNNER_TEMP/base/tubr.json"
+          fi
+
+      - name: Build Anti-block smali patch
+        run: |
+          ./android-patch/build_patch.sh "$RUNNER_TEMP/apktool.jar" "$RUNNER_TEMP/patch-build"
+
+      - name: Patch, rebrand, sign & verify all 4 TUBR APKs
+        env:
+          BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+          TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
+          TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
+          TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
+        run: |
+          BASE_VER="${BASE_TAG#v}"
+          NEW_VER="${NEW_TAG#v}"
+          IFS='.' read -r MAJ MIN PAT <<< "$NEW_VER"
+          VER_CODE=$((MAJ * 10000 + MIN * 100 + PAT))
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          echo "Using build-tools: $BUILD_TOOLS (versionCode=$VER_CODE, versionName=$NEW_VER)"
+
+          for ABI in arm64-v8a armeabi-v7a x86 universal; do
+            IN="$RUNNER_TEMP/base/NewTube_${BASE_VER}_${ABI}.apk"
+            OUT="$RUNNER_TEMP/out/TUBR_${NEW_VER}_${ABI}.apk"
+            python3 android-patch/patch_apk.py \
+              --input "$IN" \
+              --output "$OUT" \
+              --smali-dir "$RUNNER_TEMP/patch-build/smali" \
+              --native-libs "$RUNNER_TEMP/native-out/jniLibs" \
+              --branding-dir "android-patch/tubr-branding" \
+              --package-name "io.github.bananamanoficcialchild.tubr" \
+              --app-name "TUBR" \
+              --update-repo "bananamanoficcialchild-sys/TUBR" \
+              --update-json-name "tubr.json" \
+              --apktool "$RUNNER_TEMP/apktool.jar" \
+              --build-tools "$BUILD_TOOLS" \
+              --keystore "$RUNNER_TEMP/tubr-release.keystore" \
+              --version-code "$VER_CODE" \
+              --version-name "$NEW_VER"
+
+            "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT" | grep -E "Verifies|SHA-256 digest:"
+            BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$OUT")"
+            echo "$BADGING" | grep -E "^(package:|application-label:|application-icon-160:)"
+            echo "$BADGING" | grep -q "package: name='io.github.bananamanoficcialchild.tubr'"
+            echo "$BADGING" | grep -q "application-label:'TUBR'"
+            python3 - "$OUT" <<'PY'
+          import sys, zipfile
+          path = sys.argv[1]
+          with zipfile.ZipFile(path) as z:
+              names = z.namelist()
+          abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") == 2})
+          assert abis, f"No ABIs found in {path}"
+          for abi in abis:
+              so = f"lib/{abi}/libciadpi.so"
+              assert so in names, f"Missing {so} in {path}"
+          print(f"[OK] Verified libciadpi.so present for {abis} in {path}")
+          PY
+          done
+          ls -lh "$RUNNER_TEMP/out"
+
+      - name: Enable KVM group permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Android Emulator side-by-side coexistence + E2E test BEFORE publishing
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+        with:
+          api-level: 30
+          arch: x86
+          target: google_apis
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            python3 -c 'import os, subprocess; bver = os.environ["BASE_TAG"].lstrip("v"); ver = os.environ["NEW_TAG"].lstrip("v"); maj, mn, pt = [int(x) for x in ver.split(".")]; code = str(maj * 10000 + mn * 100 + pt); tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk"); orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk"); subprocess.run(["python3", "android-patch/emulator_e2e.py", "--apk", tubr, "--pkg", "io.github.bananamanoficcialchild.tubr", "--expected-label", "TUBR", "--expected-version-code", code, "--expected-version-name", ver, "--coexist-apk", orig], check=True)'
+
+      - name: Generate tubr.json
+        env:
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+          ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
+        run: |
+          ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
+          echo "ANTI_BLOCK_HASH=$ANTI_BLOCK_HASH" >> "$GITHUB_ENV"
+          echo "Computed antiBlockHash: $ANTI_BLOCK_HASH (antiblock_only=$ANTIBLOCK_ONLY)"
+          ANTI_BLOCK_HASH="$ANTI_BLOCK_HASH" python3 - <<'PY'
+          import json, os
+
+          base = os.environ["RUNNER_TEMP"]
+          tag = os.environ["NEW_TAG"].strip()
+          ver = tag.lstrip("v")
+          maj, min_, pat = [int(x) for x in ver.split(".")]
+          ver_code = maj * 10000 + min_ * 100 + pat
+          ab_only = os.environ.get("ANTIBLOCK_ONLY", "false").lower() == "true"
+          ab_hash = os.environ["ANTI_BLOCK_HASH"]
+
+          with open(os.path.join(base, "base", "tubr.json"), "r", encoding="utf-8-sig") as f:
+              old = json.load(f)
+
+          out_dir = os.path.join(base, "out")
+          base_url = f"https://github.com/bananamanoficcialchild-sys/TUBR/releases/download/{tag}"
+
+          pkg = {
+              "downloadUrlList_arm64-v8a": [f"{base_url}/TUBR_{ver}_arm64-v8a.apk"],
+              "downloadSize_arm64-v8a": os.path.getsize(os.path.join(out_dir, f"TUBR_{ver}_arm64-v8a.apk")),
+              "downloadUrlList_armeabi-v7a": [f"{base_url}/TUBR_{ver}_armeabi-v7a.apk"],
+              "downloadSize_armeabi-v7a": os.path.getsize(os.path.join(out_dir, f"TUBR_{ver}_armeabi-v7a.apk")),
+              "downloadUrlList_x86": [f"{base_url}/TUBR_{ver}_x86.apk"],
+              "downloadSize_x86": os.path.getsize(os.path.join(out_dir, f"TUBR_{ver}_x86.apk")),
+              "downloadUrlList": [f"{base_url}/TUBR_{ver}_universal.apk"],
+              "downloadSize": os.path.getsize(os.path.join(out_dir, f"TUBR_{ver}_universal.apk")),
+          }
+
+          if ab_only and "package" in old:
+              changelog = [
+                  f"Anti-block-only update ({ab_hash}): only users with Anti-block enabled receive this update.",
+                  "Updated embedded ciadpi DPI bypass engine & encrypted DoH strategies."
+              ]
+              updated = json.loads(json.dumps(old))
+              ab_entry = {
+                  "versionName": ver,
+                  "versionCode": ver_code,
+                  "antiBlockHash": ab_hash,
+                  "changelog": changelog,
+              }
+              ab_entry.update(pkg)
+              updated.setdefault("package", {})["antiblock"] = ab_entry
+          else:
+              changelog = [
+                  "First standalone side-by-side release of TUBR (io.github.bananamanoficcialchild.tubr) — installs cleanly right next to NewTube v1.17.35 without replacing it.",
+                  "New minimalist geometric TUBR monogram icon (adaptive + Material You monochrome + all legacy PNG densities).",
+                  "Signed with a permanent dedicated TUBR release key so all future updates install smoothly right over this build.",
+                  "100% of NewTube v1.17.35 internals preserved verbatim, plus the upgraded built-in Anti-block engine (libciadpi.so + Encrypted DoH + TLS Record-Layer Splitting fallback) and gated antiBlockHash updates."
+              ]
+              updated = {"package": pkg}
+              updated[ver] = {
+                  "versionCode": ver_code,
+                  "changelog": changelog,
+              }
+              for k, v in old.items():
+                  if k not in ("package", ver):
+                      updated[k] = v
+
+          dst = os.path.join(out_dir, "tubr.json")
+          with open(dst, "w", encoding="utf-8") as f:
+              json.dump(updated, f, indent=4, ensure_ascii=False)
+              f.write("\n")
+
+          print(json.dumps(updated["package"], indent=2))
+          PY
+          ls -lh "$RUNNER_TEMP/out"
+
+      - name: Publish TUBR GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.0' }}
+          ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
+        run: |
+          VER="${NEW_TAG#v}"
+          if [ "$ANTIBLOCK_ONLY" = "true" ] && [ -n "${LATEST_PUBLIC_TAG:-}" ]; then
+            NOTES="$(cat <<EOF
+          ### TUBR Anti-block-only update (\`$ANTI_BLOCK_HASH\`)
+          - Attached under \`package.antiblock\` in \`$LATEST_PUBLIC_TAG\`'s \`tubr.json\`.
+          - **Only users who have Anti-block enabled** will see this update prompt.
+          EOF
+          )"
+            if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
+              gh release upload "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber \
+                "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/tubr.json"
+              gh release edit "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --latest=false --title "TUBR $VER (Anti-block)" --notes "$NOTES"
+            else
+              gh release create "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --latest=false --title "TUBR $VER (Anti-block)" --notes "$NOTES" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/tubr.json"
+            fi
+            gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
+          else
+            NOTES="$(cat <<EOF
+          ### Standalone Side-by-Side Release — **TUBR \`$VER\`**
+          - **Package ID:** \`io.github.bananamanoficcialchild.tubr\` — installs cleanly **alongside** your existing NewTube \`v1.17.35\` app without replacing or touching it.
+          - **Minimalist TUBR Icon:** Adaptive vector icon, Material You monochrome layer, and supersampled legacy PNGs across all densities.
+          - **Permanent Signing Key:** Signed with TUBR's dedicated permanent release keystore (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`) so every future TUBR update installs directly over this build.
+          - **Same Inside + Upgraded Anti-block:** Built directly on NewTube \`v1.17.35\` with the embedded native \`libciadpi.so\` DPI bypass engine (~45 KB/ABI), Encrypted DoH, TLS Record-Layer Splitting fallback, and gated \`antiBlockHash\` update support (\`$ANTI_BLOCK_HASH\`).
+
+          ### Which APK should I download?
+          - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\` (smallest & fastest)
+          - **Not sure / universal:** \`TUBR_${VER}_universal.apk\`
+
+          ### Verified Before Release
+          - All 8 unit & host \`libciadpi.so\` loopback tests passed.
+          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, and \`libciadpi.so\` ABI checks.
+          - **Live Android emulator coexistence E2E test passed:** installed original NewTube \`v1.17.35\` FIRST, installed \`TUBR\` right alongside it with zero conflicts, verified in-place reinstall (\`adb install -r\`), launched TUBR, verified Anti-block live probe + \`NativeCiadpi\` start/stop in \`logcat\`, zero crashes.
+          EOF
+          )"
+            if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
+              gh release upload "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber \
+                "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/tubr.json"
+              gh release edit "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --latest --title "TUBR $VER" --notes "$NOTES"
+            else
+              gh release create "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --latest --title "TUBR $VER" --notes "$NOTES" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/tubr.json"
+            fi
+          fi
