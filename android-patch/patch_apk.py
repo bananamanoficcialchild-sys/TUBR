@@ -272,6 +272,312 @@ def hook_okhttp_warmer(unpacked):
     replace_method_region(routing_path, "warmsOverOkHttp(Lcom/newtube/mobile/player/MediaPathVerdicts;Ljava/lang/String;Ljava/lang/String;)Z", tx_routing)
 
 
+def hook_shorts_speed(unpacked):
+    shorts_path = find_single(unpacked, "com/newtube/mobile/ui/browse/ShortsFeedController.smali")
+
+    def tx_ensure_player(body):
+        anchor = (
+            "    invoke-virtual {v0, v1}, Landroidx/media3/exoplayer/ExoPlayer$Builder;->setLoadControl(Landroidx/media3/exoplayer/LoadControl;)Landroidx/media3/exoplayer/ExoPlayer$Builder;\n\n"
+            "    move-result-object v0\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique setLoadControl anchor in ShortsFeedController.ensurePlayer")
+        inject = (
+            anchor
+            + "\n"
+            + "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mSourceFactory:Lcom/newtube/mobile/player/Media3SourceFactory;\n\n"
+            + "    if-eqz v1, :cond_ab_bw_skip\n\n"
+            + "    invoke-virtual {v1}, Lcom/newtube/mobile/player/Media3SourceFactory;->getBandwidthMeter()Landroidx/media3/exoplayer/upstream/BandwidthMeter;\n\n"
+            + "    move-result-object v1\n\n"
+            + "    if-eqz v1, :cond_ab_bw_skip\n\n"
+            + "    invoke-virtual {v0, v1}, Landroidx/media3/exoplayer/ExoPlayer$Builder;->setBandwidthMeter(Landroidx/media3/exoplayer/upstream/BandwidthMeter;)Landroidx/media3/exoplayer/ExoPlayer$Builder;\n\n"
+            + "    move-result-object v0\n\n"
+            + "    :cond_ab_bw_skip\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(shorts_path, "private ensurePlayer()V", tx_ensure_player)
+
+    def tx_ensure_preload_player(body):
+        anchor = (
+            "    invoke-virtual {v0, v1}, Landroidx/media3/exoplayer/ExoPlayer$Builder;->setLoadControl(Landroidx/media3/exoplayer/LoadControl;)Landroidx/media3/exoplayer/ExoPlayer$Builder;\n\n"
+            "    move-result-object v0\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique setLoadControl anchor in ShortsFeedController.ensurePreloadPlayer")
+        inject = (
+            anchor
+            + "\n"
+            + "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mSourceFactory:Lcom/newtube/mobile/player/Media3SourceFactory;\n\n"
+            + "    if-eqz v1, :cond_ab_pbw_skip\n\n"
+            + "    invoke-virtual {v1}, Lcom/newtube/mobile/player/Media3SourceFactory;->getBandwidthMeter()Landroidx/media3/exoplayer/upstream/BandwidthMeter;\n\n"
+            + "    move-result-object v1\n\n"
+            + "    if-eqz v1, :cond_ab_pbw_skip\n\n"
+            + "    invoke-virtual {v0, v1}, Landroidx/media3/exoplayer/ExoPlayer$Builder;->setBandwidthMeter(Landroidx/media3/exoplayer/upstream/BandwidthMeter;)Landroidx/media3/exoplayer/ExoPlayer$Builder;\n\n"
+            + "    move-result-object v0\n\n"
+            + "    :cond_ab_pbw_skip\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(shorts_path, "private ensurePreloadPlayer()V", tx_ensure_preload_player)
+
+    def tx_load_control(body):
+        if "    .locals 5\n" not in body:
+            raise RuntimeError("Could not find .locals 5 in ShortsFeedController.createShortsLoadControl")
+        anchor = (
+            "    const/16 v1, 0x2710\n\n"
+            "    const/16 v2, 0x4e20\n\n"
+            "    const/16 v3, 0x1f4\n\n"
+            "    const/16 v4, 0x3e8\n\n"
+            "    invoke-virtual {v0, v1, v2, v3, v4}, Landroidx/media3/exoplayer/DefaultLoadControl$Builder;->setBufferDurationsMs(IIII)Landroidx/media3/exoplayer/DefaultLoadControl$Builder;\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique buffer anchor in ShortsFeedController.createShortsLoadControl")
+        body = body.replace("    .locals 5\n", "    .locals 6\n", 1)
+        inject = (
+            "    const/16 v1, 0x2710\n\n"
+            "    const/16 v5, 0x9c4\n\n"
+            "    invoke-static {v1, v5}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shortsBufferMs(II)I\n\n"
+            "    move-result v1\n\n"
+            "    const/16 v2, 0x4e20\n\n"
+            "    const/16 v5, 0x1770\n\n"
+            "    invoke-static {v2, v5}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shortsBufferMs(II)I\n\n"
+            "    move-result v2\n\n"
+            "    const/16 v3, 0x1f4\n\n"
+            "    const/16 v5, 0x190\n\n"
+            "    invoke-static {v3, v5}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shortsBufferMs(II)I\n\n"
+            "    move-result v3\n\n"
+            "    const/16 v4, 0x3e8\n\n"
+            "    const/16 v5, 0x320\n\n"
+            "    invoke-static {v4, v5}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shortsBufferMs(II)I\n\n"
+            "    move-result v4\n\n"
+            "    invoke-virtual {v0, v1, v2, v3, v4}, Landroidx/media3/exoplayer/DefaultLoadControl$Builder;->setBufferDurationsMs(IIII)Landroidx/media3/exoplayer/DefaultLoadControl$Builder;\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(shorts_path, "private static createShortsLoadControl()Landroidx/media3/exoplayer/LoadControl;", tx_load_control)
+
+    def tx_bind_playback(body):
+        anchor = (
+            "    :goto_1\n"
+            "    invoke-direct {p0, v1, v2}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->fetchMetadataIfNeeded(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;Lcom/newtube/mobile/ui/browse/ShortsFeedController$ShortViewHolder;)V\n\n"
+            "    .line 1523\n"
+            "    invoke-direct {p0, p1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->preloadAdjacentShorts(I)V\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique preloadAdjacentShorts anchor in ShortsFeedController.bindPlaybackToPosition")
+        inject = (
+            "    :goto_1\n"
+            "    invoke-direct {p0, v1, v2}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->fetchMetadataIfNeeded(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;Lcom/newtube/mobile/ui/browse/ShortsFeedController$ShortViewHolder;)V\n\n"
+            "    .line 1523\n"
+            "    iget-object v3, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    if-eqz v3, :cond_ab_skip_preload\n\n"
+            "    invoke-interface {v3}, Landroidx/media3/common/Player;->getPlaybackState()I\n\n"
+            "    move-result v3\n\n"
+            "    invoke-static {v3}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPreloadAdjacentNow(I)Z\n\n"
+            "    move-result v3\n\n"
+            "    if-eqz v3, :cond_ab_skip_preload\n\n"
+            "    invoke-direct {p0, p1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->preloadAdjacentShorts(I)V\n\n"
+            "    :cond_ab_skip_preload\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(shorts_path, "private bindPlaybackToPosition(I)V", tx_bind_playback)
+
+    def tx_preload_adjacent(body):
+        anchor = (
+            "    :goto_0\n"
+            "    add-int/lit8 v1, p1, 0x2\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique lookaheadPos anchor in ShortsFeedController.preloadAdjacentShorts")
+        inject = (
+            "    :goto_0\n"
+            "    invoke-static {}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldSkipExtraShortsCalls()Z\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :cond_ab_keep_lookahead\n\n"
+            "    return-void\n\n"
+            "    :cond_ab_keep_lookahead\n"
+            "    add-int/lit8 v1, p1, 0x2\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(shorts_path, "private preloadAdjacentShorts(I)V", tx_preload_adjacent)
+
+    browse_path = find_single(unpacked, "com/liskovsoft/youtubeapi/browse/v2/BrowseService2.smali")
+
+    def tx_shorts_web(body):
+        anchor = (
+            "    if-eqz p1, :cond_1\n\n"
+            "    .line 216\n"
+            "    invoke-direct {p0}, Lcom/liskovsoft/youtubeapi/browse/v2/BrowseService2;->getSubscribedShortsWeb()Ljava/util/List;\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique getSubscribedShortsWeb anchor in BrowseService2.getShortsWeb")
+        inject = (
+            "    if-eqz p1, :cond_1\n\n"
+            "    invoke-static {}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldSkipExtraShortsCalls()Z\n\n"
+            "    move-result v2\n\n"
+            "    if-nez v2, :cond_1\n\n"
+            "    .line 216\n"
+            "    invoke-direct {p0}, Lcom/liskovsoft/youtubeapi/browse/v2/BrowseService2;->getSubscribedShortsWeb()Ljava/util/List;\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(browse_path, "private final getShortsWeb(Z)Lcom/liskovsoft/mediaserviceinterfaces/data/MediaGroup;", tx_shorts_web)
+
+
+def hook_shorts_detection(unpacked):
+    filter_path = find_single(unpacked, "com/newtube/mobile/ui/common/ShortsFilter.smali")
+
+    def tx_is_short(body):
+        if "    .locals 1\n" not in body:
+            raise RuntimeError("Could not find .locals 1 in ShortsFilter.isShort")
+        anchor = (
+            "    if-eqz p0, :cond_1\n\n"
+            "    iget-boolean v0, p0, Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;->isShorts:Z\n\n"
+            "    if-nez v0, :cond_0\n\n"
+            "    invoke-static {p0}, Lcom/newtube/mobile/ui/common/ShortsFilter;->isShortsTile(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_1\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique isShort anchor in ShortsFilter.isShort")
+        body = body.replace("    .locals 1\n", "    .locals 4\n", 1)
+        inject = (
+            "    if-eqz p0, :cond_1\n\n"
+            "    iget-boolean v0, p0, Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;->isShorts:Z\n\n"
+            "    if-nez v0, :cond_0\n\n"
+            "    iget-object v1, p0, Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;->badge:Ljava/lang/String;\n\n"
+            "    iget-object v2, p0, Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;->cardImageUrl:Ljava/lang/String;\n\n"
+            "    iget-object v3, p0, Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;->altCardImageUrl:Ljava/lang/String;\n\n"
+            "    invoke-static {v0, v1, v2, v3}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isShortVideo(ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_check_tile\n\n"
+            "    const/4 v0, 0x1\n\n"
+            "    iput-boolean v0, p0, Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;->isShorts:Z\n\n"
+            "    return v0\n\n"
+            "    :cond_ab_check_tile\n"
+            "    invoke-static {p0}, Lcom/newtube/mobile/ui/common/ShortsFilter;->isShortsTile(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_1\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(filter_path, "public static isShort(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;)Z", tx_is_short)
+
+    helper_path = find_single(unpacked, "com/liskovsoft/youtubeapi/common/models/gen/CommonHelperKt.smali")
+
+    def tx_video_item(body):
+        anchor = "    return v0\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique return in CommonHelperKt.isShorts(VideoItem)")
+        inject = (
+            "    if-nez v0, :cond_ab_vi_true\n\n"
+            "    invoke-static {p0}, Lcom/liskovsoft/youtubeapi/common/models/gen/CommonHelperKt;->getBadgeStyle(Lcom/liskovsoft/youtubeapi/common/models/gen/VideoItem;)Ljava/lang/String;\n\n"
+            "    move-result-object v1\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isShortsBadge(Ljava/lang/String;)Z\n\n"
+            "    move-result v1\n\n"
+            "    if-nez v1, :cond_ab_vi_true\n\n"
+            "    invoke-static {p0}, Lcom/liskovsoft/youtubeapi/common/models/gen/CommonHelperKt;->getBadgeText(Lcom/liskovsoft/youtubeapi/common/models/gen/VideoItem;)Ljava/lang/String;\n\n"
+            "    move-result-object v1\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isShortsBadge(Ljava/lang/String;)Z\n\n"
+            "    move-result v1\n\n"
+            "    if-nez v1, :cond_ab_vi_true\n\n"
+            "    invoke-virtual {p0}, Lcom/liskovsoft/youtubeapi/common/models/gen/VideoItem;->getNavigationEndpoint()Lcom/liskovsoft/youtubeapi/common/models/gen/NavigationEndpointItem;\n\n"
+            "    move-result-object v1\n\n"
+            "    if-eqz v1, :cond_ab_vi_false\n\n"
+            "    invoke-virtual {v1}, Lcom/liskovsoft/youtubeapi/common/models/gen/NavigationEndpointItem;->getReelWatchEndpoint()Lcom/liskovsoft/youtubeapi/browse/v2/gen/ReelWatchEndpoint;\n\n"
+            "    move-result-object v1\n\n"
+            "    if-eqz v1, :cond_ab_vi_false\n\n"
+            "    :cond_ab_vi_true\n"
+            "    const/4 v0, 0x1\n\n"
+            "    return v0\n\n"
+            "    :cond_ab_vi_false\n"
+            "    const/4 v0, 0x0\n\n"
+            "    return v0\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(helper_path, "public static final isShorts(Lcom/liskovsoft/youtubeapi/common/models/gen/VideoItem;)Z", tx_video_item)
+
+    def tx_tile_item(body):
+        anchor = "    :goto_0\n    return v0\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique return in CommonHelperKt.isShorts(TileItem)")
+        inject = (
+            "    :goto_0\n"
+            "    if-nez v0, :cond_ab_ti_true\n\n"
+            "    invoke-static {p0}, Lcom/liskovsoft/youtubeapi/common/models/gen/CommonHelperKt;->getBadgeStyle(Lcom/liskovsoft/youtubeapi/common/models/gen/TileItem;)Ljava/lang/String;\n\n"
+            "    move-result-object v1\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isShortsBadge(Ljava/lang/String;)Z\n\n"
+            "    move-result v1\n\n"
+            "    if-nez v1, :cond_ab_ti_true\n\n"
+            "    invoke-static {p0}, Lcom/liskovsoft/youtubeapi/common/models/gen/CommonHelperKt;->getBadgeText(Lcom/liskovsoft/youtubeapi/common/models/gen/TileItem;)Ljava/lang/String;\n\n"
+            "    move-result-object v1\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isShortsBadge(Ljava/lang/String;)Z\n\n"
+            "    move-result v1\n\n"
+            "    if-nez v1, :cond_ab_ti_true\n\n"
+            "    invoke-virtual {p0}, Lcom/liskovsoft/youtubeapi/common/models/gen/TileItem;->getContentType()Ljava/lang/String;\n\n"
+            "    move-result-object v1\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isShortsBadge(Ljava/lang/String;)Z\n\n"
+            "    move-result v1\n\n"
+            "    if-nez v1, :cond_ab_ti_true\n\n"
+            "    invoke-virtual {p0}, Lcom/liskovsoft/youtubeapi/common/models/gen/TileItem;->getOnSelectCommand()Lcom/liskovsoft/youtubeapi/common/models/gen/NavigationEndpointItem;\n\n"
+            "    move-result-object v1\n\n"
+            "    if-eqz v1, :cond_ab_ti_false\n\n"
+            "    invoke-virtual {v1}, Lcom/liskovsoft/youtubeapi/common/models/gen/NavigationEndpointItem;->getReelWatchEndpoint()Lcom/liskovsoft/youtubeapi/browse/v2/gen/ReelWatchEndpoint;\n\n"
+            "    move-result-object v1\n\n"
+            "    if-eqz v1, :cond_ab_ti_false\n\n"
+            "    :cond_ab_ti_true\n"
+            "    const/4 v0, 0x1\n\n"
+            "    return v0\n\n"
+            "    :cond_ab_ti_false\n"
+            "    const/4 v0, 0x0\n\n"
+            "    return v0\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(helper_path, "public static final isShorts(Lcom/liskovsoft/youtubeapi/common/models/gen/TileItem;)Z", tx_tile_item)
+
+    v2_tile_path = find_single(unpacked, "com/liskovsoft/youtubeapi/common/models/V2/TileItem.smali")
+
+    def tx_v2_tile(body):
+        if "    .locals 2\n" not in body:
+            raise RuntimeError("Could not find .locals 2 in V2/TileItem.isShorts")
+        anchor = "    :goto_0\n    return v0\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique return in V2/TileItem.isShorts")
+        body = body.replace("    .locals 2\n", "    .locals 4\n", 1)
+        inject = (
+            "    :goto_0\n"
+            "    if-nez v0, :cond_ab_v2_true\n\n"
+            "    invoke-direct {p0}, Lcom/liskovsoft/youtubeapi/common/models/V2/TileItem;->getBadgeStyles()[Ljava/lang/String;\n\n"
+            "    move-result-object v1\n\n"
+            "    if-eqz v1, :cond_ab_v2_false\n\n"
+            "    array-length v2, v1\n\n"
+            "    const/4 v3, 0x0\n\n"
+            "    :goto_ab_v2_loop\n"
+            "    if-ge v3, v2, :cond_ab_v2_false\n\n"
+            "    aget-object v0, v1, v3\n\n"
+            "    invoke-static {v0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isShortsBadge(Ljava/lang/String;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_v2_next\n\n"
+            "    :cond_ab_v2_true\n"
+            "    const/4 v0, 0x1\n\n"
+            "    return v0\n\n"
+            "    :cond_ab_v2_next\n"
+            "    add-int/lit8 v3, v3, 0x1\n\n"
+            "    goto :goto_ab_v2_loop\n\n"
+            "    :cond_ab_v2_false\n"
+            "    const/4 v0, 0x0\n\n"
+            "    return v0\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(v2_tile_path, "public isShorts()Z", tx_v2_tile)
+
+
 def hook_glide_module(unpacked):
     path = find_single(unpacked, "com/newtube/mobile/NewTubeGlideModule.smali")
     with open(path, "r", encoding="utf-8") as f:
@@ -873,6 +1179,8 @@ def main():
         hook_media_http_client(unpacked)
         hook_media3_source_factory(unpacked)
         hook_okhttp_warmer(unpacked)
+        hook_shorts_speed(unpacked)
+        hook_shorts_detection(unpacked)
         hook_glide_module(unpacked)
         hook_settings_page_fragment(unpacked)
         hook_player_pages(unpacked)

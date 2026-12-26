@@ -807,6 +807,50 @@ public final class AntiBlockSelfTest {
         pass("testMultiStrategySelectionPolicy");
     }
 
+    private static void testShortsHelper() throws Exception {
+        // Thumbnail signatures
+        assertTrue("oar2 thumb", com.newtube.mobile.ui.common.ShortsHelper.isShortsThumbnailUrl("https://i.ytimg.com/vi/abc/oar2.jpg?sqp=123"));
+        assertTrue("oardefault thumb", com.newtube.mobile.ui.common.ShortsHelper.isShortsThumbnailUrl("https://i.ytimg.com/vi/abc/oardefault.jpg"));
+        assertTrue("hq720_2 thumb", com.newtube.mobile.ui.common.ShortsHelper.isShortsThumbnailUrl("https://i.ytimg.com/vi/abc/hq720_2.jpg?sqp=xyz"));
+        assertTrue("shorts path", com.newtube.mobile.ui.common.ShortsHelper.isShortsThumbnailUrl("https://www.youtube.com/shorts/abc123"));
+        assertTrue("normal hqdefault not short", !com.newtube.mobile.ui.common.ShortsHelper.isShortsThumbnailUrl("https://i.ytimg.com/vi/abc/hqdefault.jpg"));
+        assertTrue("normal hq720 not short", !com.newtube.mobile.ui.common.ShortsHelper.isShortsThumbnailUrl("https://i.ytimg.com/vi/abc/hq720.jpg"));
+        assertTrue("null thumb not short", !com.newtube.mobile.ui.common.ShortsHelper.isShortsThumbnailUrl(null));
+
+        // Badge/content type signatures
+        assertTrue("SHORTS badge", com.newtube.mobile.ui.common.ShortsHelper.isShortsBadge("SHORTS"));
+        assertTrue("overlay style", com.newtube.mobile.ui.common.ShortsHelper.isShortsBadge("THUMBNAIL_OVERLAY_TIME_STATUS_STYLE_SHORTS"));
+        assertTrue("lockup short", com.newtube.mobile.ui.common.ShortsHelper.isShortsBadge("LOCKUP_CONTENT_TYPE_SHORT"));
+        assertTrue("LIVE not short", !com.newtube.mobile.ui.common.ShortsHelper.isShortsBadge("LIVE"));
+        assertTrue("duration not short", !com.newtube.mobile.ui.common.ShortsHelper.isShortsBadge("0:42"));
+
+        // Combined Video check
+        assertTrue("already short", com.newtube.mobile.ui.common.ShortsHelper.isShortVideo(true, null, null, null));
+        assertTrue("alt thumb short", com.newtube.mobile.ui.common.ShortsHelper.isShortVideo(false, null, "https://i.ytimg.com/vi/x/hqdefault.jpg", "https://i.ytimg.com/vi/x/oardefault.jpg"));
+        assertTrue("regular video not short", !com.newtube.mobile.ui.common.ShortsHelper.isShortVideo(false, "12:34", "https://i.ytimg.com/vi/x/hq720.jpg", null));
+
+        // Anti-block OFF -> stock behavior (toggle sEnabled via reflection so AntiBlockHook.java stays untouched)
+        java.lang.reflect.Field f = com.liskovsoft.sharedutils.okhttp.AntiBlockHook.class.getDeclaredField("sEnabled");
+        f.setAccessible(true);
+        boolean prev = f.getBoolean(null);
+        try {
+            f.setBoolean(null, false);
+            assertTrue("stock does not skip extra calls", !com.newtube.mobile.ui.common.ShortsHelper.shouldSkipExtraShortsCalls());
+            assertTrue("stock preloads immediately", com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadAdjacentNow(2));
+            assertEquals("stock buffer ms", 10000, com.newtube.mobile.ui.common.ShortsHelper.shortsBufferMs(10000, 2500));
+
+            // Anti-block ON -> lean Shorts startup behavior
+            f.setBoolean(null, true);
+            assertTrue("ab skips extra calls", com.newtube.mobile.ui.common.ShortsHelper.shouldSkipExtraShortsCalls());
+            assertTrue("ab defers preload while buffering", !com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadAdjacentNow(2));
+            assertTrue("ab preloads once READY", com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadAdjacentNow(3));
+            assertEquals("ab buffer ms", 2500, com.newtube.mobile.ui.common.ShortsHelper.shortsBufferMs(10000, 2500));
+        } finally {
+            f.setBoolean(null, prev);
+        }
+        pass("testShortsHelper");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -823,6 +867,7 @@ public final class AntiBlockSelfTest {
         testUpdateGate();
         testAutoSuggestDecisionAndParsing();
         testSettingsTranslator();
+        testShortsHelper();
         System.out.println("ALL " + passed + " TESTS PASSED.");
     }
 }

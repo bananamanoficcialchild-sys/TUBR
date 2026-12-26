@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.10'
+        default: 'v1.0.11'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,10 +237,8 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Eliminated the ~15-second video startup delay with Anti-block ON: tuned byedpi failover timers from -T 5:65536 -W 3:2:65536 to -c 512 -u 1800 -T 2.5:65536 -W 1.5:1:65536 and added -Ls (AUTO_SORT) to multi-group strategies so the working bypass group is automatically promoted to #1 for subsequent videos.",
-                  "Pre-warmed OkHttp + ciadpi + DoH for googlevideo.com as soon as player metadata arrives by hooking MediaPathRouting$OkHttpWarmer.warmThroughCronet() and MediaPathRouting.warmsOverOkHttp() (instead of warming bypassed Cronet/QUIC).",
-                  "Updated AntiBlockTester to measure real googlevideo.com handshake latency (ggcPingMs) and prefer fast-start strategies (<=2.5s) over slow multi-second failover strategies.",
-                  "Cut cold-start DoH DNS latency by sharing the confirmed preferred endpoint statically across tester and runtime and racing the top-3 endpoints in parallel immediately on cold start (1.2s connect / 1.5s read / 1.8s DoT)."
+                  "Faster Shorts startup with Anti-block ON (video algorithm untouched): attached the shared StartupBandwidthMeter to both Shorts ExoPlayer instances, deferred adjacent Short preloading until STATE_READY so the active Short gets full proxy bandwidth, skipped speculative pos+2 lookahead and blocking subscribed-shorts round-trips while Anti-block is ON, and tightened Shorts buffer targets (2.5s/6s/400ms/800ms).",
+                  "Fixed Shorts appearing as full-width long-form video cards on the Home / For You feed: expanded Shorts detection in ShortsFilter, CommonHelperKt (VideoItem & TileItem), and V2 TileItem to catch reelWatchEndpoint, Shorts badge styles/texts, contentType, and vertical Shorts thumbnail signatures (/oardefault, /oar*, /shorts/, /hq720_2.jpg) so they render as vertical 9:15 Short cards and open in the Shorts player."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -263,7 +261,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -293,21 +291,26 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Fast Video Startup Optimization (Fixes ~15s Delay)
-          - **Faster \`byedpi\` failover + auto-learning (\`-Ls\`):** Tightened dead-group timers from \`-T 5:65536 -W 3:2:65536\` to \`-c 512 -u 1800 -T 2.5:65536 -W 1.5:1:65536\` (still disarms after 64 KB for smooth playback!) and added \`-Ls\` (\`AUTO_SORT\`) to symmetric multi-group strategies so the working group promotes itself to #1 automatically for future videos.
-          - **Pre-warm \`OkHttp\` + \`ciadpi\` for \`googlevideo.com\`:** Hooked \`MediaPathRouting$OkHttpWarmer.warmThroughCronet()\` and \`MediaPathRouting.warmsOverOkHttp()\` so Tubr warms the DPI-bypassed OkHttp connection pool as soon as video metadata loads instead of wasting time pre-warming bypassed Cronet/QUIC.
-          - **Real \`googlevideo.com\` startup-latency ranking:** \`AntiBlockTester\` now times the live GGC handshake (\`ggcPingMs\`) and prioritizes fast-start strategies (\`≤ 2.5s\`) over slow multi-second failover strategies.
-          - **Instant cold-start DoH DNS:** Shared the confirmed preferred DoH endpoint statically between tester and runtime and raced the top-3 endpoints in parallel immediately on cold start (1.2s connect / 1.5s read / 1.8s DoT).
-          - **Everything from \`v1.0.9\` preserved:** Real 64 KB \`googlevideo.com\` POST freeze-wall probe, full 14/14 strategy scan (no premature 5/12 stop), 14 GGC-safe/split-host strategies, 15s/20s media timeouts, Glide thumbnail bypass, Media3 QUIC/Cronet bypass, 9 original themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### What's New in **Tubr \`$VER\`** — Faster Shorts & Proper Home Feed Shorts Cards
+          - **Regular video algorithm 100% untouched** (zero changes to \`AntiBlockStrategies\`, \`AntiBlockTester\`, \`DoHResolver\`, \`NativeCiadpi\`, \`AntiBlockHook\`, \`Media3SourceFactory\`, or \`MediaPathRouting\`).
+          - **Faster Shorts startup with Anti-block ON:**
+            - Shared \`Media3SourceFactory.getBandwidthMeter()\` with both \`ShortsFeedController\` ExoPlayer instances so Shorts reuse real measured throughput instead of guessing cold bitrates.
+            - Deferred \`preloadAdjacentShorts()\` until \`STATE_READY\` (already triggered by \`ShortsFeedController$1.onPlaybackStateChanged(3)\`) so the active Short gets full \`ciadpi\` bandwidth instead of competing with a second player before frame 1.
+            - Skipped the speculative \`pos + 2\` lookahead burst and the blocking extra \`getSubscribedShortsWeb()\` Subscriptions browse call while Anti-block is ON (\`pos + 1\` still preloads for instant swiping).
+            - Tightened Shorts buffer targets to \`2500 / 6000 / 400 / 800 ms\` while Anti-block is ON (exact stock \`10000 / 20000 / 500 / 1000 ms\` when OFF).
+          - **Shorts on the Home / For You page always display as Shorts (not full-form videos):**
+            - Expanded Shorts detection in \`ShortsFilter.isShort()\`, \`CommonHelperKt.isShorts(VideoItem)\`, \`CommonHelperKt.isShorts(TileItem)\`, and \`V2/TileItem.isShorts()\` via \`ShortsHelper\` to catch \`reelWatchEndpoint\`, Shorts badge styles/texts, \`contentType\`, and vertical Shorts thumbnail signatures (\`/oardefault\`, \`/oar*\`, \`/shorts/\`, \`/hq720_2.jpg\`).
+            - Detected Shorts render as vertical **9:15 Short cards** (\`ShortCardViewHolder\`) and open directly in the Shorts player.
+          - **Everything from \`v1.0.10\` preserved:** Fast video startup, 9 original themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **14** unit & host \`libciadpi.so\` tests (verifying all **13** native strategies with \`-c 512 -u 1800 -T 2.5:65536 -W 1.5:1:65536\` & \`-Ls\` proxy both \`www.youtube.com\` and \`rr1---sn-4g5e6ns7.googlevideo.com\`, plus fast-startup Policy test) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
-          - Verified \`hook_okhttp_warmer\` smali hooks cleanly against \`v1.17.35\` and all 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.9\` to \`Tubr $VER\`, Anti-block ON (5-endpoint probe incl. \`googlevideo.com\`) + **real video launch with zero crashes**, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
+          - All **15** unit & host \`libciadpi.so\` tests (including new \`testShortsHelper\`) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - Verified all Shorts speed & detection smali hooks cleanly against \`v1.17.35\` and all 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.10\` to \`Tubr $VER\`, Anti-block ON (5-endpoint probe incl. \`googlevideo.com\`) + **real video launch with zero crashes**, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
