@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.9'
+        default: 'v1.0.10'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.9' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.9' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.9' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,10 +237,10 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Optimized Anti-block for real YouTube video playback (*.googlevideo.com) on Russian TSPU networks: tester now discovers your live GGC video node (rrN---sn-*.googlevideo.com) and sends a 64 KB POST to /videoplayback to cross the 16-20 KB TSPU freeze wall.",
-                  "Fixed premature 5/12 scan stop: removed the early stop after slow passes and raised fast-winner threshold to 250 KB/s & <=1.5s on real video CDN; tapping Auto-find now always benchmarks all 14 strategies.",
-                  "Fixed mid-stream RST disconnects in byedpi: changed -T 3 -W 2:3:0 to -T 5:65536 -W 3:2:65536 so handshake/freeze-wall timers automatically disarm after 64 KB for uninterrupted video playback, plus raised media OkHttp writeTimeout to 15s and readTimeout to 20s.",
-                  "Expanded to 14 GGC-safe/split-host non-root strategies (including Split-Host -H :googlevideo.com, full ClientHello disorder cascade, low-TTL 3-5 fakes with ya.ru/google.com/vk.com/rutube.ru SNIs, DisOOB, and TLS record splits)."
+                  "Eliminated the ~15-second video startup delay with Anti-block ON: tuned byedpi failover timers from -T 5:65536 -W 3:2:65536 to -c 512 -u 1800 -T 2.5:65536 -W 1.5:1:65536 and added -Ls (AUTO_SORT) to multi-group strategies so the working bypass group is automatically promoted to #1 for subsequent videos.",
+                  "Pre-warmed OkHttp + ciadpi + DoH for googlevideo.com as soon as player metadata arrives by hooking MediaPathRouting$OkHttpWarmer.warmThroughCronet() and MediaPathRouting.warmsOverOkHttp() (instead of warming bypassed Cronet/QUIC).",
+                  "Updated AntiBlockTester to measure real googlevideo.com handshake latency (ggcPingMs) and prefer fast-start strategies (<=2.5s) over slow multi-second failover strategies.",
+                  "Cut cold-start DoH DNS latency by sharing the confirmed preferred endpoint statically across tester and runtime and racing the top-3 endpoints in parallel immediately on cold start (1.2s connect / 1.5s read / 1.8s DoT)."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -263,7 +263,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.9' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.10' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -293,22 +293,21 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Video Playback (\`googlevideo.com\`) Anti-block Optimization
-          - **Real video-CDN probing (64 KB freeze-wall test):** Anti-block now discovers your live GGC server (\`rrN---sn-*.googlevideo.com\`) and sends a **64 KB POST to \`/videoplayback\`** past TSPU's 16–20 KB behavioural freeze wall — strategies that only load thumbnails no longer get picked!
-          - **Fixed premature 5/12 scan stop:** Removed the early abort after slow passes and raised fast-winner criteria to \`≥250 KB/s\` & \`≤1.5s\` on real video CDN; tapping **Auto-find best strategy** now always scans all **14/14** strategies.
-          - **Fixed mid-stream RST disconnects in \`byedpi\`:** Switched \`-T 3 -W 2:3:0\` to \`-T 5:65536 -W 3:2:65536\` so TCP/TLS stall timers protect the handshake & first 64 KB, then automatically disarm for uninterrupted video playback.
-          - **14 video-optimized Russian TSPU strategies:** Added Split-Host \`-H :googlevideo.com\` + \`-An\` web fallback, full ClientHello disorder cascade, low-TTL 3/4/5 fakes (\`ya.ru\`, \`google.com\`, \`vk.com\`, \`rutube.ru\`), OOB/DisOOB, and multi TLS record splits.
-          - **Hardened media timeouts:** Raised \`MediaHttpClient\` \`writeTimeout\` to **15s** and \`readTimeout\` interceptor to **20s** (without R8-stripped \`Chain.withWriteTimeout\`).
-          - **Everything from \`v1.0.8\` preserved:** \`byedpi\` Dec 2026 (\`306b65d4\`), Glide thumbnail bypass, Media3 QUIC/Cronet bypass, hardened DoH/DoT, 9 original themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### What's New in **Tubr \`$VER\`** — Fast Video Startup Optimization (Fixes ~15s Delay)
+          - **Faster \`byedpi\` failover + auto-learning (\`-Ls\`):** Tightened dead-group timers from \`-T 5:65536 -W 3:2:65536\` to \`-c 512 -u 1800 -T 2.5:65536 -W 1.5:1:65536\` (still disarms after 64 KB for smooth playback!) and added \`-Ls\` (\`AUTO_SORT\`) to symmetric multi-group strategies so the working group promotes itself to #1 automatically for future videos.
+          - **Pre-warm \`OkHttp\` + \`ciadpi\` for \`googlevideo.com\`:** Hooked \`MediaPathRouting$OkHttpWarmer.warmThroughCronet()\` and \`MediaPathRouting.warmsOverOkHttp()\` so Tubr warms the DPI-bypassed OkHttp connection pool as soon as video metadata loads instead of wasting time pre-warming bypassed Cronet/QUIC.
+          - **Real \`googlevideo.com\` startup-latency ranking:** \`AntiBlockTester\` now times the live GGC handshake (\`ggcPingMs\`) and prioritizes fast-start strategies (\`≤ 2.5s\`) over slow multi-second failover strategies.
+          - **Instant cold-start DoH DNS:** Shared the confirmed preferred DoH endpoint statically between tester and runtime and raced the top-3 endpoints in parallel immediately on cold start (1.2s connect / 1.5s read / 1.8s DoT).
+          - **Everything from \`v1.0.9\` preserved:** Real 64 KB \`googlevideo.com\` POST freeze-wall probe, full 14/14 strategy scan (no premature 5/12 stop), 14 GGC-safe/split-host strategies, 15s/20s media timeouts, Glide thumbnail bypass, Media3 QUIC/Cronet bypass, 9 original themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **14** unit & host \`libciadpi.so\` tests (verifying all **13** native strategies parse & proxy TLS cleanly for both \`www.youtube.com\` and \`rr1---sn-4g5e6ns7.googlevideo.com\`, GGC host extractor, and full-scan Policy) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
-          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.8\` to \`Tubr $VER\`, Anti-block ON (5-endpoint probe incl. \`googlevideo.com\`) + **real video launch with zero crashes**, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
+          - All **14** unit & host \`libciadpi.so\` tests (verifying all **13** native strategies with \`-c 512 -u 1800 -T 2.5:65536 -W 1.5:1:65536\` & \`-Ls\` proxy both \`www.youtube.com\` and \`rr1---sn-4g5e6ns7.googlevideo.com\`, plus fast-startup Policy test) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - Verified \`hook_okhttp_warmer\` smali hooks cleanly against \`v1.17.35\` and all 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.9\` to \`Tubr $VER\`, Anti-block ON (5-endpoint probe incl. \`googlevideo.com\`) + **real video launch with zero crashes**, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

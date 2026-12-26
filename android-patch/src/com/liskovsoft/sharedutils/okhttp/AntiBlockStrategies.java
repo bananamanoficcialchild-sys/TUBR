@@ -18,7 +18,7 @@ public final class AntiBlockStrategies {
     public static final String ID_JAVA_TLS_SPLIT = "java_tls_split";
 
     private static final String[] BASE_PREFIX = new String[] {
-            "ciadpi", "-i", "127.0.0.1", "-N", "-U", "-c", "256", "-T", "5:65536", "-W", "3:2:65536"
+            "ciadpi", "-i", "127.0.0.1", "-N", "-U", "-c", "512", "-u", "1800", "-T", "2.5:65536", "-W", "1.5:1:65536"
     };
 
     public static final class Strategy {
@@ -61,10 +61,10 @@ public final class AntiBlockStrategies {
                     "Smart Multi-Chain (Auto)",
                     true,
                     new String[] {
-                            "-o1", "-r1+s", "-At,r,s,c",
+                            "-o1", "-r1+s", "-At,r,s,c", "-Ls",
                             "-d1", "-s1+s", "-d3+s", "-s6+s", "-d9+s", "-s12+s", "-d15+s", "-s20+s", "-d25+s", "-s30+s",
-                            "-At,r,s,c", "-f-1", "-t4", "-n", "ya.ru", "-Qr", "-r1+s",
-                            "-At,r,s,c", "-q1+s", "-s1+sm", "-d3+sm", "-r1+s"
+                            "-At,r,s,c", "-Ls", "-f-1", "-t4", "-n", "ya.ru", "-Qr", "-r1+s",
+                            "-At,r,s,c", "-Ls", "-q1+s", "-s1+sm", "-d3+sm", "-r1+s"
                     }
             ),
             new Strategy(
@@ -129,19 +129,19 @@ public final class AntiBlockStrategies {
                     "fake_ttl5_vk",
                     "Fake SNI (vk.com) + TTL 5 + Auto",
                     true,
-                    new String[] { "-n", "vk.com", "-Qr", "-s1+sm", "-f-1", "-t5", "-At,r,s,c", "-d1", "-s3+s", "-s5+s" }
+                    new String[] { "-n", "vk.com", "-Qr", "-s1+sm", "-f-1", "-t5", "-At,r,s,c", "-Ls", "-d1", "-s3+s", "-s5+s" }
             ),
             new Strategy(
                     "oob_multisplit",
                     "OOB + Multi-Split + TLSRec",
                     true,
-                    new String[] { "-o1", "-At,r,s,c", "-s1", "-s5+s", "-s10+s", "-s15+s", "-s20+s", "-r1+s" }
+                    new String[] { "-o1", "-At,r,s,c", "-Ls", "-s1", "-s5+s", "-s10+s", "-s15+s", "-s20+s", "-r1+s" }
             ),
             new Strategy(
                     "smallbuf_antithrottle",
                     "Small Buffer + DisOOB + Fake (rutube)",
                     true,
-                    new String[] { "-b", "1024", "-s1", "-q1", "-At,r,s,c", "-f-1", "-n", "rutube.ru", "-Qr", "-t4", "-r1+sm" }
+                    new String[] { "-b", "1024", "-s1", "-q1", "-At,r,s,c", "-Ls", "-f-1", "-n", "rutube.ru", "-Qr", "-t4", "-r1+sm" }
             ),
             new Strategy(
                     ID_JAVA_TLS_SPLIT,

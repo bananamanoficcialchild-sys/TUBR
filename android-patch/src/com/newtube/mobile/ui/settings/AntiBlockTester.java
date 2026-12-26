@@ -48,6 +48,7 @@ public final class AntiBlockTester {
     static final long MIN_SPEED_KBPS = 15;
     static final long FAST_SPEED_KBPS = 250;
     static final long FAST_LATENCY_MS = 1_500;
+    static final long FAST_STARTUP_THRESHOLD_MS = 2_500;
 
     private static final byte[] VIDEO_PROBE_PAYLOAD = new byte[VIDEO_PROBE_POST_BYTES];
     private static final MediaType OCTET_STREAM = MediaType.parse("application/octet-stream");
@@ -189,6 +190,11 @@ public final class AntiBlockTester {
                 return candidate.ok;
             }
             if (candidate.ok) {
+                boolean candFastStart = candidate.latencyMs <= FAST_STARTUP_THRESHOLD_MS;
+                boolean bestFastStart = currentBest.latencyMs <= FAST_STARTUP_THRESHOLD_MS;
+                if (candFastStart != bestFastStart) {
+                    return candFastStart;
+                }
                 if (candidate.speedKbps != currentBest.speedKbps) {
                     return candidate.speedKbps > currentBest.speedKbps;
                 }
@@ -543,6 +549,7 @@ public final class AntiBlockTester {
         boolean ggcOk = false;
         int ggcAttempts = hasAutoGroups ? 3 : 1;
         String ggcPingUrl = "https://" + videoHost + "/generate_204";
+        long ggcStartMs = clock.elapsedMs();
         for (int a = 0; a < ggcAttempts; a++) {
             try {
                 Request req = new Request.Builder().url(ggcPingUrl).get().build();
@@ -558,10 +565,16 @@ public final class AntiBlockTester {
                 ggcErr = "Video CDN (" + videoHost + ") " + e.getClass().getSimpleName();
             }
         }
+        long ggcPingMs = Math.max(0, clock.elapsedMs() - ggcStartMs);
         if (!ggcOk) {
-            return new Result(false, false, latencyMs, 0,
+            return new Result(false, false, Math.max(latencyMs, ggcPingMs), 0,
                     ggcErr != null ? ggcErr : "Video CDN (" + videoHost + ") failed", engineLabel);
         }
+        if (ggcPingMs > MAX_LATENCY_MS) {
+            return new Result(false, true, ggcPingMs, 0,
+                    "Video CDN slow handshake: " + ggcPingMs + " ms", engineLabel);
+        }
+        long effectiveLatencyMs = Math.max(latencyMs, ggcPingMs);
 
         // 5. 64 KB POST to googlevideo.com/videoplayback (crosses the 16-20 KB TSPU freeze wall).
         String videoPostUrl = "https://" + videoHost + "/videoplayback";
@@ -589,17 +602,17 @@ public final class AntiBlockTester {
             }
         }
         if (!postOk) {
-            return new Result(false, false, latencyMs, 0,
+            return new Result(false, false, effectiveLatencyMs, 0,
                     postErr != null ? postErr : "Video CDN (" + videoHost + ") POST failed", engineLabel);
         }
 
         long videoSpeedKbps = (VIDEO_PROBE_POST_BYTES * 1000L) / (videoElapsedMs * 1024L);
         if (videoElapsedMs > MAX_MEDIA_ELAPSED_MS || videoSpeedKbps < MIN_SPEED_KBPS) {
-            return new Result(false, true, latencyMs, videoSpeedKbps,
+            return new Result(false, true, effectiveLatencyMs, videoSpeedKbps,
                     "Video CDN slow: " + videoSpeedKbps + " KB/s", engineLabel);
         }
 
         long effectiveSpeedKbps = Math.min(thumbSpeedKbps, videoSpeedKbps);
-        return new Result(true, false, latencyMs, effectiveSpeedKbps, null, engineLabel);
+        return new Result(true, false, effectiveLatencyMs, effectiveSpeedKbps, null, engineLabel);
     }
 }

@@ -218,6 +218,60 @@ def hook_media3_source_factory(unpacked):
     replace_method_region(path, "public static declared-synchronized shouldBypassCronet(Landroid/content/Context;)Z", tx)
 
 
+def hook_okhttp_warmer(unpacked):
+    warmer_path = find_single(unpacked, "com/newtube/mobile/player/MediaPathRouting$OkHttpWarmer.smali")
+
+    def tx_warmer(body):
+        anchor = (
+            "    if-eqz v0, :cond_2\n\n"
+            "    invoke-static {}, Lcom/newtube/mobile/player/MediaPathRouting;->-$$Nest$sfgetVERDICTS()Lcom/newtube/mobile/player/MediaPathVerdicts;\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique VERDICTS anchor in OkHttpWarmer.warmThroughCronet")
+        inject = (
+            "    if-eqz v0, :cond_2\n\n"
+            "    invoke-static {}, Lcom/liskovsoft/sharedutils/okhttp/AntiBlockHook;->shouldBypassCronet()Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_warmer_stock\n\n"
+            '    const-string v0, "antiblock"\n\n'
+            "    invoke-direct {p0, p1, v0}, Lcom/newtube/mobile/player/MediaPathRouting$OkHttpWarmer;->claim(Ljava/lang/String;Ljava/lang/String;)Lokhttp3/OkHttpClient;\n\n"
+            "    move-result-object v1\n\n"
+            "    if-eqz v1, :cond_ab_warmer_done\n\n"
+            "    invoke-static {v1, p1}, Lcom/newtube/mobile/player/MediaPathRouting$OkHttpWarmer;->warm(Lokhttp3/OkHttpClient;Ljava/lang/String;)V\n\n"
+            "    :cond_ab_warmer_done\n"
+            "    const/4 v2, 0x0\n\n"
+            "    return v2\n\n"
+            "    :cond_ab_warmer_stock\n"
+            "    invoke-static {}, Lcom/newtube/mobile/player/MediaPathRouting;->-$$Nest$sfgetVERDICTS()Lcom/newtube/mobile/player/MediaPathVerdicts;\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(warmer_path, "warmThroughCronet(Ljava/lang/String;)Z", tx_warmer)
+
+    routing_path = find_single(unpacked, "com/newtube/mobile/player/MediaPathRouting.smali")
+
+    def tx_routing(body):
+        anchor = (
+            "    if-eqz v0, :cond_0\n\n"
+            "    sget-object v0, Lcom/newtube/mobile/player/MediaPathVerdicts$Kind;->CRONET_STALL:Lcom/newtube/mobile/player/MediaPathVerdicts$Kind;\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique CRONET_STALL anchor in MediaPathRouting.warmsOverOkHttp")
+        inject = (
+            "    if-eqz v0, :cond_0\n\n"
+            "    invoke-static {}, Lcom/liskovsoft/sharedutils/okhttp/AntiBlockHook;->shouldBypassCronet()Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_warm_stock\n\n"
+            "    const/4 v0, 0x1\n\n"
+            "    return v0\n\n"
+            "    :cond_ab_warm_stock\n"
+            "    sget-object v0, Lcom/newtube/mobile/player/MediaPathVerdicts$Kind;->CRONET_STALL:Lcom/newtube/mobile/player/MediaPathVerdicts$Kind;\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(routing_path, "warmsOverOkHttp(Lcom/newtube/mobile/player/MediaPathVerdicts;Ljava/lang/String;Ljava/lang/String;)Z", tx_routing)
+
+
 def hook_glide_module(unpacked):
     path = find_single(unpacked, "com/newtube/mobile/NewTubeGlideModule.smali")
     with open(path, "r", encoding="utf-8") as f:
@@ -818,6 +872,7 @@ def main():
         hook_okhttp_commons(unpacked)
         hook_media_http_client(unpacked)
         hook_media3_source_factory(unpacked)
+        hook_okhttp_warmer(unpacked)
         hook_glide_module(unpacked)
         hook_settings_page_fragment(unpacked)
         hook_player_pages(unpacked)

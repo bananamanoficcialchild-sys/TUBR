@@ -783,6 +783,27 @@ public final class AntiBlockSelfTest {
         assertTrue("r4 failed", !r4.ok);
         assertEquals("r4 tested all 8", 8, r4.testedCount);
         assertTrue("r4 preserves Video CDN error", r4.errorDetail != null && r4.errorDetail.contains("Video CDN"));
+
+        // Case 5: fast startup (600ms, 300 KB/s) beats slow startup (8000ms, 500 KB/s) even with lower throughput.
+        com.newtube.mobile.ui.settings.AntiBlockTester.Result r5 =
+                com.newtube.mobile.ui.settings.AntiBlockTester.Policy.runMultiStrategyProbe(
+                        list,
+                        s -> {
+                            if (s.id.equals(list.get(0).id)) {
+                                return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                        true, false, 8000, 500, null, s.shortName, s.id, s.shortName, 1);
+                            }
+                            if (s.id.equals(list.get(3).id)) {
+                                return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                        true, false, 600, 300, null, s.shortName, s.id, s.shortName, 1);
+                            }
+                            return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
+                                    false, false, 0, 0, "RST", s.shortName, s.id, s.shortName, 1);
+                        },
+                        null,
+                        true);
+        assertTrue("r5 ok", r5.ok);
+        assertEquals("r5 picked fast-startup #4 over slow #1", list.get(3).id, r5.strategyId);
         pass("testMultiStrategySelectionPolicy");
     }
 

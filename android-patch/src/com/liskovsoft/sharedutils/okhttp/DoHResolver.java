@@ -47,9 +47,9 @@ public final class DoHResolver implements Dns {
     private static final int MAX_CACHE_ENTRIES = 256;
     private static final long MIN_TTL_MS = 30_000L;
     private static final long MAX_TTL_MS = 300_000L;
-    private static final int CONNECT_TIMEOUT_MS = 1_800;
-    private static final int READ_TIMEOUT_MS = 2_200;
-    private static final int DOT_TIMEOUT_MS = 2_500;
+    private static final int CONNECT_TIMEOUT_MS = 1_200;
+    private static final int READ_TIMEOUT_MS = 1_500;
+    private static final int DOT_TIMEOUT_MS = 1_800;
     private static final int DOT_PORT = 853;
     private static final int MAX_RESPONSE_BYTES = 16_384;
     private static final int RACE_BATCH_SIZE = 3;
@@ -80,6 +80,8 @@ public final class DoHResolver implements Dns {
     });
 
     private static final SSLSocketFactory DOH_SSL_FACTORY = createSplittingSslFactory();
+    private static final AtomicInteger sPreferredEndpoint = new AtomicInteger(0);
+    private static volatile boolean sPreferredConfirmed = false;
 
     private static final class CacheEntry {
         final List<InetAddress> addresses;
@@ -187,7 +189,6 @@ public final class DoHResolver implements Dns {
 
     private final Dns mFallbackDns;
     private final ConcurrentHashMap<String, CacheEntry> mCache = new ConcurrentHashMap<>();
-    private final AtomicInteger mPreferredEndpoint = new AtomicInteger(0);
 
     public DoHResolver(Dns fallbackDns) {
         mFallbackDns = fallbackDns != null ? fallbackDns : Dns.SYSTEM;
@@ -199,6 +200,7 @@ public final class DoHResolver implements Dns {
 
     public void clearCache() {
         mCache.clear();
+        sPreferredConfirmed = false;
     }
 
     public static List<InetAddress> filterIpv4Preferred(List<InetAddress> addrs) {
@@ -270,21 +272,24 @@ public final class DoHResolver implements Dns {
         }
 
         int n = DOH_ENDPOINTS.length;
-        int preferred = Math.abs(mPreferredEndpoint.get()) % n;
+        int preferred = Math.abs(sPreferredEndpoint.get()) % n;
 
-        // 1. Fast path: try last-known working endpoint first.
-        try {
-            byte[] resp = postDnsMessage(DOH_ENDPOINTS[preferred], query);
-            ParsedResponse parsed = parseDnsResponse(resp, qtype);
-            if (parsed != null && !parsed.addresses.isEmpty()) {
-                return parsed;
+        // 1. Fast path only once an endpoint is confirmed on the current network.
+        if (sPreferredConfirmed) {
+            try {
+                byte[] resp = postDnsMessage(DOH_ENDPOINTS[preferred], query);
+                ParsedResponse parsed = parseDnsResponse(resp, qtype);
+                if (parsed != null && !parsed.addresses.isEmpty()) {
+                    return parsed;
+                }
+            } catch (IOException ignored) {
+                sPreferredConfirmed = false;
             }
-        } catch (IOException ignored) {
         }
 
-        // 2. Hedged race over remaining endpoints in batches of 3 to fail over in ~2s instead of ~20s.
-        List<Integer> remaining = new ArrayList<>(n - 1);
-        for (int i = 1; i < n; i++) {
+        // 2. Hedged race in parallel batches of 3 to avoid serial cold-start stalls.
+        List<Integer> remaining = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
             remaining.add((preferred + i) % n);
         }
 
@@ -322,7 +327,8 @@ public final class DoHResolver implements Dns {
                 }
             }
             if (winner != null) {
-                mPreferredEndpoint.set(winner.index);
+                sPreferredEndpoint.set(winner.index);
+                sPreferredConfirmed = true;
                 return winner.parsed;
             }
         }
