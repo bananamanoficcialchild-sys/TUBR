@@ -334,12 +334,13 @@ public final class AntiBlockAutoSuggest {
             return;
         }
         try {
+            AntiBlockStrings.Pack s = AntiBlockStrings.get(act);
             new AlertDialog.Builder(act)
-                    .setTitle("Slow or blocked connection")
-                    .setMessage("Your connection to YouTube is failing or very slow on this Russian network. Turn on Anti-block to bypass throttling without a VPN?")
-                    .setPositiveButton("Turn on Anti-block", (d, w) -> AntiBlockSettingsHelper.handleToggle(act, true))
-                    .setNeutralButton("Not now", (d, w) -> AntiBlockPrefs.markSuggestDismissed(app, System.currentTimeMillis()))
-                    .setNegativeButton("Don't ask again", (d, w) -> AntiBlockPrefs.setSuggestOptedOut(app, true))
+                    .setTitle(s.suggestTitle)
+                    .setMessage(s.suggestMessage)
+                    .setPositiveButton(s.suggestEnable, (d, w) -> AntiBlockSettingsHelper.handleToggle(act, true))
+                    .setNeutralButton(s.suggestLater, (d, w) -> AntiBlockPrefs.markSuggestDismissed(app, System.currentTimeMillis()))
+                    .setNegativeButton(s.suggestNever, (d, w) -> AntiBlockPrefs.setSuggestOptedOut(app, true))
                     .show();
         } catch (Throwable ignored) {
         }

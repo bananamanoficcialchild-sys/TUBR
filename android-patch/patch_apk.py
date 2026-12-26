@@ -509,6 +509,172 @@ def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, bran
         print(f"  [rebrand] Applied minimalist TUBR T logo ({replaced_xmls} drawable XMLs, {replaced_v31} v31 XML, {replaced_pngs} PNGs)")
 
 
+def rebrand_default_green_accents(unpacked):
+    # 1. Light mode default accent colors (res/values/colors.xml)
+    light_colors = {
+        "mobile_color_primary": "#16a34a",
+        "mobile_color_primary_dark": "#15803d",
+        "mobile_color_progress": "#16a34a",
+        "mobile_color_link": "#15803d",
+        "mobile_color_cast_active": "#16a34a",
+    }
+    dark_colors = {
+        "mobile_color_primary": "#22c55e",
+        "mobile_color_primary_dark": "#15803d",
+        "mobile_color_progress": "#22c55e",
+        "mobile_color_link": "#4ade80",
+        "mobile_color_cast_active": "#22c55e",
+    }
+    for rel, mapping in (
+        (os.path.join("res", "values", "colors.xml"), light_colors),
+        (os.path.join("res", "values-night", "colors.xml"), dark_colors),
+    ):
+        p = os.path.join(unpacked, rel)
+        with open(p, "r", encoding="utf-8") as f:
+            txt = f.read()
+        for key, hex_val in mapping.items():
+            txt, n = re.subn(
+                rf'(<color name="{re.escape(key)}">)[^<]*(</color>)',
+                rf"\g<1>{hex_val}\g<2>",
+                txt,
+                count=1,
+            )
+            assert n == 1, f"Failed to update {key} in {rel} (n={n})"
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(txt)
+
+    # 2. Update default PALETTE_NEWTUBE (id=0) in AccentTheme.smali ONLY — keep all 8 other themes untouched!
+    accent_smali = find_single(unpacked, "com/newtube/mobile/ui/common/AccentTheme.smali")
+    with open(accent_smali, "r", encoding="utf-8") as f:
+        s = f.read()
+    smali_repls = [
+        (
+            'const-string v4, "Signature crimson glass & neutral chrome"',
+            'const-string v4, "Signature Tubr green & neutral chrome"',
+        ),
+        ("const v5, -0x1fffdc", "const v5, -0xe95cb6"),   # 0xFF16A34A
+        ("const v6, -0xe1be", "const v6, -0xb52180"),     # 0xFF4ADE80
+        ("const v7, -0x7dffec", "const v7, -0xea7fc3"),   # 0xFF15803D
+        ("const/16 v8, -0x1712", "const v8, -0x230319"),  # 0xFFDCFCE7 (must use const, not const/16!)
+        ("const v9, -0xfcfefc", "const v9, -0xf9edf5"),   # 0xFF06120B
+    ]
+    for old, new in smali_repls:
+        cnt = s.count(old)
+        assert cnt == 1, f"Expected 1 occurrence of {old!r} in AccentTheme.smali, found {cnt}"
+        s = s.replace(old, new, 1)
+    with open(accent_smali, "w", encoding="utf-8") as f:
+        f.write(s)
+
+    # 3. Verify all 8 alternate theme overlays remain intact in res/values/styles.xml.
+    styles_txt = open(os.path.join(unpacked, "res", "values", "styles.xml"), "r", encoding="utf-8").read()
+    for theme in ("Gold", "Purple", "Ocean", "Emerald", "Rose", "Sunset", "Wallpaper", "Google"):
+        style_name = f'name="ThemeOverlay.NewTube.Accent.{theme}"'
+        assert style_name in styles_txt, f"Missing preserved theme overlay {style_name} in styles.xml!"
+    print("  [theme] Switched default Tubr accents to Green (#16a34a/#22c55e); preserved all 9 themes.")
+
+
+def _escape_android_xml(val):
+    s = val.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    s = s.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"')
+    s = s.replace("\r\n", "\n").replace("\n", "\\n")
+    if s.startswith("@") or s.startswith("?"):
+        s = "\\" + s
+    if s and (s[0].isspace() or s[-1].isspace()):
+        s = f'"{s}"'
+    return s
+
+
+def inject_locales(unpacked, locales_dir):
+    import json
+    import xml.etree.ElementTree as ET
+
+    if not locales_dir or not os.path.isdir(locales_dir):
+        print("  [i18n] No locales dir provided/found; skipping locale injection.")
+        return
+
+    # Read formatted="false" flags from default values/strings.xml so aapt2 never rejects literal '%'.
+    default_tree = ET.parse(os.path.join(unpacked, "res", "values", "strings.xml"))
+    unformatted_keys = {
+        e.attrib["name"]
+        for e in default_tree.getroot().findall("string")
+        if e.attrib.get("formatted") == "false"
+    }
+
+    mapping = {
+        "ru.json": ["values-ru"],
+        "de.json": ["values-de"],
+        "fr.json": ["values-fr"],
+        "es.json": ["values-es"],
+        "pt.json": ["values-pt", "values-pt-rBR", "values-pt-rPT"],
+        "it.json": ["values-it"],
+        "zh-rCN.json": ["values-zh-rCN"],
+        "ja.json": ["values-ja"],
+        "ko.json": ["values-ko"],
+        "ar.json": ["values-ar"],
+        "tr.json": ["values-tr"],
+        "uk.json": ["values-uk"],
+        "pl.json": ["values-pl"],
+        "hi.json": ["values-hi"],
+    }
+
+    newtube_re = re.compile(r"new\s*tube", re.IGNORECASE)
+    total_added = 0
+    total_files = 0
+
+    for filename, target_dirs in mapping.items():
+        json_path = os.path.join(locales_dir, filename)
+        if not os.path.isfile(json_path):
+            raise RuntimeError(f"Missing required locale pack: {json_path}")
+        with open(json_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        for k, v in data.items():
+            assert not newtube_re.search(v), f"Leftover NewTube in {filename}:{k}: {v!r}"
+
+        for d in target_dirs:
+            sp = os.path.join(unpacked, "res", d, "strings.xml")
+            assert os.path.isfile(sp), f"Expected existing locale file {sp}"
+            tree = ET.parse(sp)
+            existing_keys = {e.attrib["name"] for e in tree.getroot().findall("string")}
+            new_lines = []
+            for k in sorted(data):
+                if k in existing_keys:
+                    continue
+                esc = _escape_android_xml(data[k])
+                fmt_attr = ' formatted="false"' if k in unformatted_keys else ""
+                new_lines.append(f'    <string name="{k}"{fmt_attr}>{esc}</string>')
+            if new_lines:
+                with open(sp, "r", encoding="utf-8") as f:
+                    raw = f.read()
+                assert "</resources>" in raw, f"Missing </resources> in {sp}"
+                insertion = "\n".join(new_lines) + "\n</resources>"
+                raw = raw.replace("</resources>", insertion, 1)
+                with open(sp, "w", encoding="utf-8") as f:
+                    f.write(raw)
+                # Verify XML validity immediately
+                ET.parse(sp)
+                total_added += len(new_lines)
+                total_files += 1
+            print(f"  [i18n] {d}: added {len(new_lines)} strings (from {filename})")
+
+    # Polish native names inside supported_languages in res/values/arrays.xml
+    arrays_path = os.path.join(unpacked, "res", "values", "arrays.xml")
+    with open(arrays_path, "r", encoding="utf-8") as f:
+        arrays = f.read()
+    native_renames = {
+        "<item>Arabic|ar</item>": "<item>العربية|ar</item>",
+        "<item>Turkish|tr</item>": "<item>Türkçe|tr</item>",
+        "<item>Hindi|hi</item>": "<item>हिन्दी|hi</item>",
+        "<item>Indonesian|in</item>": "<item>Bahasa Indonesia|in</item>",
+        "<item>Bengali|bn</item>": "<item>বাংলা|bn</item>",
+    }
+    for old, new in native_renames.items():
+        if old in arrays:
+            arrays = arrays.replace(old, new, 1)
+    with open(arrays_path, "w", encoding="utf-8") as f:
+        f.write(arrays)
+    print(f"  [i18n] Total injected: {total_added} strings across {total_files} locale files (native names polished).")
+
+
 def bump_version(unpacked, version_code, version_name):
     yml_path = os.path.join(unpacked, "apktool.yml")
     with open(yml_path, "r", encoding="utf-8") as f:
@@ -540,6 +706,7 @@ def main():
     parser.add_argument("--update-repo", default="bananamanoficcialchild-sys/TUBR")
     parser.add_argument("--update-json-name", default="tubr.json")
     parser.add_argument("--branding-dir", default=None)
+    parser.add_argument("--locales-dir", default=None)
     parser.add_argument("--version-code", default="10000")
     parser.add_argument("--version-name", default="1.0.0")
     args = parser.parse_args()
@@ -572,6 +739,8 @@ def main():
             args.branding_dir,
         )
         rebrand_smali_ui_strings(unpacked, args.app_name)
+        rebrand_default_green_accents(unpacked)
+        inject_locales(unpacked, args.locales_dir)
 
         hook_mobile_main_application(unpacked)
         hook_okhttp_commons(unpacked)

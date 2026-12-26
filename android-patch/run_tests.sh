@@ -44,3 +44,25 @@ for p in xmls:
 print(f"[OK] Parsed {len(xmls)} branding drawable XMLs cleanly.")
 PY
 
+echo "[tests] Validating TUBR multi-language locale JSON packs..."
+python3 - "$SCRIPT_DIR/locales" <<'PY'
+import glob, json, os, re, sys
+root = sys.argv[1]
+files = sorted(glob.glob(os.path.join(root, "*.json")))
+expected = {
+    "ar.json", "de.json", "es.json", "fr.json", "hi.json", "it.json", "ja.json",
+    "ko.json", "pl.json", "pt.json", "ru.json", "tr.json", "uk.json", "zh-rCN.json",
+}
+found = {os.path.basename(f) for f in files}
+assert found == expected, f"Locale pack mismatch! missing={expected - found}, extra={found - expected}"
+newtube_re = re.compile(r"new\s*tube", re.I)
+for p in files:
+    data = json.load(open(p, encoding="utf-8"))
+    assert isinstance(data, dict) and len(data) >= 100, f"Invalid/small locale pack: {p} ({len(data)})"
+    for k, v in data.items():
+        assert isinstance(k, str) and isinstance(v, str) and v.strip(), f"Bad entry in {p}: {k}={v!r}"
+        assert not newtube_re.search(v), f"Leftover NewTube in {p}:{k}: {v!r}"
+print(f"[OK] Validated all {len(files)} locale JSON packs cleanly.")
+PY
+
+

@@ -18,14 +18,6 @@ import java.util.List;
  * Adds and handles the Anti-block toggle inside v1.17.35's Settings -> Advanced -> Network page.
  */
 public final class AntiBlockSettingsHelper {
-    private static final String TITLE = "Anti-block";
-    private static final String SUMMARY =
-            "Encrypted DNS + built-in DPI bypass engine with automatic strategy switching. Slightly slower; tested before enabling";
-    private static final String TESTING = "Testing anti-block connection\u2026";
-    private static final String FAILED_TITLE = "Anti-block couldn't connect";
-    private static final String FAILED_MESSAGE =
-            "Anti-block did not work or was extremely slow on this network. Please check your Wi-Fi or turn on a VPN, because the anti-blocker won't work when the network blocking is too advanced.";
-
     private static WeakReference<SettingsPageFragment> sActivePage;
 
     private AntiBlockSettingsHelper() {
@@ -41,19 +33,21 @@ public final class AntiBlockSettingsHelper {
     }
 
     public static void appendTopLevelSection(final Context context, List<SettingsRow> rows) {
-        rows.add(SettingsRow.header("Connection & bypass"));
+        AntiBlockStrings.Pack s = AntiBlockStrings.get(context);
+        rows.add(SettingsRow.header(s.sectionHeader));
         appendRow(context, rows);
         rows.add(SettingsRow.divider());
     }
 
     public static void appendRow(final Context context, List<SettingsRow> rows) {
+        AntiBlockStrings.Pack s = AntiBlockStrings.get(context);
         SettingsRow row = SettingsRow.toggle(
-                TITLE,
-                SUMMARY,
+                s.title,
+                s.summary,
                 () -> AntiBlockPrefs.isEnabled(context),
                 on -> handleToggle(context, on)
         );
-        row.keywords("anti block antiblock russia dpi bypass vpn throttle unblock slow");
+        row.keywords("anti block antiblock russia dpi bypass vpn throttle unblock slow " + s.extraKeywords);
         rows.add(row);
     }
 
@@ -91,6 +85,7 @@ public final class AntiBlockSettingsHelper {
         }
 
         final Context dialogCtx = uiContext;
+        final AntiBlockStrings.Pack strings = AntiBlockStrings.get(dialogCtx);
         AlertDialog dialog = null;
         if (dialogCtx instanceof Activity) {
             int pad = Math.round(24 * dialogCtx.getResources().getDisplayMetrics().density);
@@ -100,7 +95,7 @@ public final class AntiBlockSettingsHelper {
             content.setGravity(Gravity.CENTER_VERTICAL);
             content.addView(new ProgressBar(dialogCtx));
             TextView label = new TextView(dialogCtx);
-            label.setText(TESTING);
+            label.setText(strings.testing);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.setMarginStart(Math.round(16 * dialogCtx.getResources().getDisplayMetrics().density));
@@ -140,7 +135,7 @@ public final class AntiBlockSettingsHelper {
                     active.rebuild();
                 }
                 MobileSnackbar.show(dialogCtx,
-                        "Anti-block enabled via " + result.engineLabel + " (" + result.latencyMs + " ms, " + result.speedKbps + " KB/s)",
+                        String.format(java.util.Locale.ROOT, strings.enabledFmt, result.engineLabel, result.latencyMs, result.speedKbps),
                         null, null);
             } else {
                 AntiBlockPrefs.apply(dialogCtx, false);
@@ -151,8 +146,8 @@ public final class AntiBlockSettingsHelper {
                     Activity a = (Activity) dialogCtx;
                     if (!a.isFinishing() && !a.isDestroyed()) {
                         new AlertDialog.Builder(dialogCtx)
-                                .setTitle(FAILED_TITLE)
-                                .setMessage(FAILED_MESSAGE)
+                                .setTitle(strings.failedTitle)
+                                .setMessage(strings.failedMessage)
                                 .setPositiveButton(android.R.string.ok, null)
                                 .show();
                     }
