@@ -167,28 +167,7 @@ jobs:
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            python3 - <<'PY'
-            import os, subprocess
-            bver = os.environ["BASE_TAG"].lstrip("v")
-            ver = os.environ["NEW_TAG"].lstrip("v")
-            maj, mn, pt = [int(x) for x in ver.split(".")]
-            code = str(maj * 10000 + mn * 100 + pt)
-            tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk")
-            orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk")
-            prev = os.environ.get("PREV_TUBR_X86", "").strip()
-            cmd = [
-                "python3", "android-patch/emulator_e2e.py",
-                "--apk", tubr,
-                "--pkg", "io.github.bananamanoficcialchild.tubr",
-                "--expected-label", "TUBR",
-                "--expected-version-code", code,
-                "--expected-version-name", ver,
-                "--coexist-apk", orig,
-            ]
-            if prev and os.path.isfile(prev):
-                cmd += ["--upgrade-from-apk", prev]
-            subprocess.run(cmd, check=True)
-            PY
+            python3 -c 'import os, subprocess; bver = os.environ["BASE_TAG"].lstrip("v"); ver = os.environ["NEW_TAG"].lstrip("v"); maj, mn, pt = [int(x) for x in ver.split(".")]; code = str(maj * 10000 + mn * 100 + pt); tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk"); orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk"); prev = os.environ.get("PREV_TUBR_X86", "").strip(); cmd = ["python3", "android-patch/emulator_e2e.py", "--apk", tubr, "--pkg", "io.github.bananamanoficcialchild.tubr", "--expected-label", "TUBR", "--expected-version-code", code, "--expected-version-name", ver, "--coexist-apk", orig] + (["--upgrade-from-apk", prev] if prev and os.path.isfile(prev) else []); subprocess.run(cmd, check=True)'
 
       - name: Generate tubr.json
         env:
