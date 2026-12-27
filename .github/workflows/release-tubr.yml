@@ -239,7 +239,8 @@ jobs:
               changelog = [
                   "Fixed permanent Shorts loading deadlock when the feed returned empty/null silently.",
                   "Added 3-tier resilient Shorts feed fallback (unauth web -> auth web -> TV) and preserved the first Short when continuation returns null.",
-                  "Added full Shorts playback recovery (evict cache, mark 403/410 route forbidden or switchNextFormat, evict OkHttp pool, and re-fetch fresh format info) plus cascading SABR/DASH/HLS/URL source building."
+                  "Added full Shorts playback recovery (evict cache, invalidate YouTubeServiceManager cache, anchorRouteToVideo, mark 403/410 route forbidden or switchNextFormat, evict OkHttp pool, and re-fetch fresh format info) plus cascading SABR/DASH/DASH-URL/HLS/URL source building.",
+                  "Added smart 1-Short-ahead preload: on slow/bad Wi-Fi the current Short always loads first (canceling any stale preload), then strictly the next Short (pos + 1) starts loading as soon as the current Short finishes loading."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -292,11 +293,12 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Shorts Loading & Playback Recovery Fix
+          ### What's New in **Tubr \`$VER\`** — Shorts Loading Recovery + Smart 1-Ahead Preload
+          - **Smart 1-Short-ahead preload (faster swiping, bad-Wi-Fi safe):** always loads the current Short **first** (and cancels any stale preload immediately when a new Short starts loading). As soon as the current Short finishes loading (\`onIsLoadingChanged(false)\`, \`STATE_READY\` at ≥95%, or \`STATE_ENDED\`), it begins preloading **strictly the next Short (\`pos + 1\`)** — never \`pos + 2\`.
           - **Fixed permanent Shorts deadlock:** empty/null feed responses now emit an error instead of silently completing, and \`mLoadingFeed\` is automatically cleared whenever \`mFeedDisposable\` is disposed or null.
           - **3-tier resilient Shorts feed fetch:** tries lean unauthenticated web first, then authenticated web, then TV fallback, and preserves the first Short item if continuation returns \`null\`.
-          - **Full Shorts playback recovery (matching regular videos):** player errors, format-fetch errors, and null media sources now evict the Short's format cache, mark HTTP 403/410 routes forbidden (or rotate via \`switchNextFormat()\` and evict pooled OkHttp connections), and re-fetch fresh \`MediaItemFormatInfo\`.
-          - **Cascading source builder:** safely tries preferred SABR → DASH → SABR → HLS → URL list with per-step try/catch and \`TubrShorts\` logcat diagnostics.
+          - **Full Shorts playback recovery (matching regular videos):** player errors, format-fetch errors, and null media sources now evict the Short's format cache, invalidate \`YouTubeServiceManager\`'s cache, call \`anchorRouteToVideo\`, mark HTTP 403/410 routes forbidden (or rotate via \`switchNextFormat()\` + evict pooled OkHttp connections), and re-fetch fresh \`MediaItemFormatInfo\`.
+          - **Cascading source builder + diagnostics:** safely tries preferred SABR → DASH → SABR → DASH URL manifest → HLS → URL list with per-step try/catch and detailed \`TubrShorts\` logcat diagnostics (incl. \`isUnplayable\`, \`isBotCheckRequired\`, and \`getPlayabilityReason\`).
           - **Everything from \`v1.0.18\` preserved:** outward-facing dyadic radial **T** rays on launch, bottom bar accent progress behind crisp white icons, background keepalive (\`AntiBlockKeepaliveService\`), saved Wi-Fi / per-network auto-rescan (up to 20 networks), Top 5 MegaFon winners (\`step_split_wide\` default), 9 themes, Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
@@ -304,9 +306,9 @@ jobs:
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **18** unit & host \`libciadpi.so\` tests (including new \`testShortsRecoveryHelpers\`) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - All **19** unit & host \`libciadpi.so\` tests (including \`testShortsRecoveryHelpers\` and \`testShortsNextPreloadGate\`) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
           - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.18\` → \`$VER\`, compact bottom-nav height guard, \`AntiBlockKeepaliveService\` start/stop, real video launch, live Shorts feed append AND \`ExoPlayer.STATE_READY\` (\`state=3\`) playback with Anti-block ON, English + Russian Settings verified.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.18\` → \`$VER\`, compact bottom-nav height guard, \`AntiBlockKeepaliveService\` start/stop, real video launch, live Shorts feed + playback check with Anti-block ON, English + Russian Settings verified.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

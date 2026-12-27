@@ -370,15 +370,8 @@ def hook_shorts_speed(unpacked):
             "    :goto_1\n"
             "    invoke-direct {p0, v1, v2}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->fetchMetadataIfNeeded(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;Lcom/newtube/mobile/ui/browse/ShortsFeedController$ShortViewHolder;)V\n\n"
             "    .line 1523\n"
-            "    iget-object v3, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
-            "    if-eqz v3, :cond_ab_skip_preload\n\n"
-            "    invoke-interface {v3}, Landroidx/media3/common/Player;->getPlaybackState()I\n\n"
-            "    move-result v3\n\n"
-            "    invoke-static {v3}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPreloadAdjacentNow(I)Z\n\n"
-            "    move-result v3\n\n"
-            "    if-eqz v3, :cond_ab_skip_preload\n\n"
-            "    invoke-direct {p0, p1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->preloadAdjacentShorts(I)V\n\n"
-            "    :cond_ab_skip_preload\n"
+            '    const-string v3, "bind"\n\n'
+            "    invoke-virtual {p0, v3}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrMaybePreloadNextShort(Ljava/lang/String;)V\n"
         )
         return body.replace(anchor, inject, 1)
 
@@ -393,12 +386,7 @@ def hook_shorts_speed(unpacked):
             raise RuntimeError("Could not find unique lookaheadPos anchor in ShortsFeedController.preloadAdjacentShorts")
         inject = (
             "    :goto_0\n"
-            "    invoke-static {}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldSkipExtraShortsCalls()Z\n\n"
-            "    move-result v1\n\n"
-            "    if-eqz v1, :cond_ab_keep_lookahead\n\n"
-            "    return-void\n\n"
-            "    :cond_ab_keep_lookahead\n"
-            "    add-int/lit8 v1, p1, 0x2\n"
+            "    return-void\n"
         )
         return body.replace(anchor, inject, 1)
 
@@ -457,9 +445,9 @@ def hook_shorts_speed(unpacked):
 
     def tx_build_media_source(_body):
         return (
-            "    .locals 6\n"
+            "    .locals 9\n"
             '    .param p1, "formatInfo"    # Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;\n\n'
-            "    const/4 v5, 0x0\n\n"
+            "    const/4 v8, 0x0\n\n"
             "    if-eqz p1, :cond_ab_ms_null\n\n"
             "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mSourceFactory:Lcom/newtube/mobile/player/Media3SourceFactory;\n\n"
             "    if-eqz v0, :cond_ab_ms_null\n\n"
@@ -473,7 +461,13 @@ def hook_shorts_speed(unpacked):
             "    move-result v3\n\n"
             "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->containsUrlFormats()Z\n\n"
             "    move-result v4\n\n"
-            "    invoke-static {v0, v1, v2, v3, v4}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logFormatInfo(Ljava/lang/String;ZZZZ)V\n\n"
+            "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->isUnplayable()Z\n\n"
+            "    move-result v5\n\n"
+            "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->isBotCheckRequired()Z\n\n"
+            "    move-result v6\n\n"
+            "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->getPlayabilityReason()Ljava/lang/String;\n\n"
+            "    move-result-object v7\n\n"
+            "    invoke-static/range {v0 .. v7}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logFormatInfo(Ljava/lang/String;ZZZZZZLjava/lang/String;)V\n\n"
             # (1) Preferred SABR
             "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mActivity:Landroidx/fragment/app/FragmentActivity;\n\n"
             "    invoke-static {v1}, Lcom/newtube/mobile/player/SabrSourcePreference;->isPreferred(Landroid/content/Context;)Z\n\n"
@@ -519,14 +513,14 @@ def hook_shorts_speed(unpacked):
             "    :cond_ab_try_sabr\n"
             "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->containsSabrFormats()Z\n\n"
             "    move-result v1\n\n"
-            "    if-eqz v1, :cond_ab_try_hls\n\n"
+            "    if-eqz v1, :cond_ab_try_dash_url\n\n"
             "    :try_start_ab_sabr\n"
             "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mSourceFactory:Lcom/newtube/mobile/player/Media3SourceFactory;\n\n"
             "    invoke-virtual {v1, p1}, Lcom/newtube/mobile/player/Media3SourceFactory;->fromSabrFormatInfo(Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;)Landroidx/media3/exoplayer/source/MediaSource;\n\n"
             "    move-result-object v1\n"
             "    :try_end_ab_sabr\n"
             "    .catch Ljava/lang/Throwable; {:try_start_ab_sabr .. :try_end_ab_sabr} :catch_ab_sabr\n\n"
-            "    if-eqz v1, :cond_ab_try_hls\n\n"
+            "    if-eqz v1, :cond_ab_try_dash_url\n\n"
             '    const-string v2, "sabr"\n\n'
             "    invoke-static {v0, v2}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logSourceBuilt(Ljava/lang/String;Ljava/lang/String;)V\n\n"
             "    return-object v1\n\n"
@@ -534,7 +528,30 @@ def hook_shorts_speed(unpacked):
             "    move-exception v1\n\n"
             '    const-string v2, "build_sabr"\n\n'
             "    invoke-static {v2, v0, v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logError(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V\n\n"
-            # (4) HLS fallback
+            # (4) DASH URL manifest fallback
+            "    :cond_ab_try_dash_url\n"
+            "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->containsDashUrl()Z\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :cond_ab_try_hls\n\n"
+            "    :try_start_ab_dash_url\n"
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mSourceFactory:Lcom/newtube/mobile/player/Media3SourceFactory;\n\n"
+            "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->getDashManifestUrl()Ljava/lang/String;\n\n"
+            "    move-result-object v2\n\n"
+            "    invoke-virtual {v1, v2}, Lcom/newtube/mobile/player/Media3SourceFactory;->fromDashManifestUrl(Ljava/lang/String;)Landroidx/media3/exoplayer/source/MediaSource;\n\n"
+            "    move-result-object v2\n\n"
+            "    invoke-virtual {v1, v2, p1}, Lcom/newtube/mobile/player/Media3SourceFactory;->withSubtitles(Landroidx/media3/exoplayer/source/MediaSource;Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;)Landroidx/media3/exoplayer/source/MediaSource;\n\n"
+            "    move-result-object v1\n"
+            "    :try_end_ab_dash_url\n"
+            "    .catch Ljava/lang/Throwable; {:try_start_ab_dash_url .. :try_end_ab_dash_url} :catch_ab_dash_url\n\n"
+            "    if-eqz v1, :cond_ab_try_hls\n\n"
+            '    const-string v2, "dash-url"\n\n'
+            "    invoke-static {v0, v2}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logSourceBuilt(Ljava/lang/String;Ljava/lang/String;)V\n\n"
+            "    return-object v1\n\n"
+            "    :catch_ab_dash_url\n"
+            "    move-exception v1\n\n"
+            '    const-string v2, "build_dash_url"\n\n'
+            "    invoke-static {v2, v0, v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logError(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V\n\n"
+            # (5) HLS fallback
             "    :cond_ab_try_hls\n"
             "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->containsHlsUrl()Z\n\n"
             "    move-result v1\n\n"
@@ -557,7 +574,7 @@ def hook_shorts_speed(unpacked):
             "    move-exception v1\n\n"
             '    const-string v2, "build_hls"\n\n'
             "    invoke-static {v2, v0, v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logError(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V\n\n"
-            # (5) URL list fallback
+            # (6) URL list fallback
             "    :cond_ab_try_url\n"
             "    invoke-interface {p1}, Lcom/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo;->containsUrlFormats()Z\n\n"
             "    move-result v1\n\n"
@@ -580,12 +597,12 @@ def hook_shorts_speed(unpacked):
             "    move-exception v1\n\n"
             '    const-string v2, "build_url"\n\n'
             "    invoke-static {v2, v0, v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logError(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V\n\n"
-            # (6) None
+            # (7) None
             "    :cond_ab_ms_none\n"
             '    const-string v2, "none"\n\n'
             "    invoke-static {v0, v2}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logSourceBuilt(Ljava/lang/String;Ljava/lang/String;)V\n\n"
             "    :cond_ab_ms_null\n"
-            "    return-object v5\n"
+            "    return-object v8\n"
         )
 
     replace_method_region(
@@ -830,7 +847,19 @@ def hook_shorts_speed(unpacked):
             "    const/4 v3, 0x0\n\n"
             "    invoke-static {v2, v1, v3}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logFeed(Ljava/lang/String;ILjava/lang/String;)V\n"
         )
-        return body.replace(anchor, inject, 1)
+        body = body.replace(anchor, inject, 1)
+
+        preload_anchor = (
+            "    iget v2, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mCurrentPosition:I\n\n"
+            "    invoke-direct {p0, v2}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->preloadAdjacentShorts(I)V\n"
+        )
+        if body.count(preload_anchor) != 1:
+            raise RuntimeError("Could not find unique preloadAdjacentShorts anchor in ShortsFeedController.appendShortsGroup")
+        preload_inject = (
+            '    const-string v2, "append"\n\n'
+            "    invoke-virtual {p0, v2}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrMaybePreloadNextShort(Ljava/lang/String;)V\n"
+        )
+        return body.replace(preload_anchor, preload_inject, 1)
 
     replace_method_region(
         shorts_path,
@@ -840,8 +869,9 @@ def hook_shorts_speed(unpacked):
 
     with open(shorts_path, "r", encoding="utf-8") as f:
         shorts_text = f.read()
+    extra_methods = ""
     if "tubrRecoverActiveShort(" not in shorts_text:
-        recover_method = (
+        extra_methods += (
             "\n\n.method public tubrRecoverActiveShort(Ljava/lang/String;Ljava/lang/Throwable;)V\n"
             "    .locals 5\n"
             '    .param p1, "stage"    # Ljava/lang/String;\n'
@@ -879,6 +909,20 @@ def hook_shorts_speed(unpacked):
             "    if-eqz v1, :cond_ab_rec_evicted\n\n"
             "    invoke-virtual {v3, v1}, Landroid/util/LruCache;->remove(Ljava/lang/Object;)Ljava/lang/Object;\n\n"
             "    :cond_ab_rec_evicted\n"
+            "    :try_start_ab_inv\n"
+            "    invoke-static {}, Lcom/liskovsoft/youtubeapi/service/YouTubeServiceManager;->instance()Lcom/liskovsoft/mediaserviceinterfaces/ServiceManager;\n\n"
+            "    move-result-object v3\n\n"
+            "    invoke-interface {v3}, Lcom/liskovsoft/mediaserviceinterfaces/ServiceManager;->invalidateCache()V\n"
+            "    :try_end_ab_inv\n"
+            "    .catch Ljava/lang/Throwable; {:try_start_ab_inv .. :try_end_ab_inv} :catch_ab_inv\n\n"
+            "    :catch_ab_inv\n"
+            "    :try_start_ab_anchor\n"
+            "    invoke-static {}, Lcom/liskovsoft/youtubeapi/videoinfo/V2/VideoInfoService;->instance()Lcom/liskovsoft/youtubeapi/videoinfo/V2/VideoInfoService;\n\n"
+            "    move-result-object v3\n\n"
+            "    invoke-virtual {v3, v1}, Lcom/liskovsoft/youtubeapi/videoinfo/V2/VideoInfoService;->anchorRouteToVideo(Ljava/lang/String;)V\n"
+            "    :try_end_ab_anchor\n"
+            "    .catch Ljava/lang/Throwable; {:try_start_ab_anchor .. :try_end_ab_anchor} :catch_ab_anchor\n\n"
+            "    :catch_ab_anchor\n"
             "    const/4 v3, 0x1\n\n"
             "    if-ne v2, v3, :cond_ab_rec_action2\n\n"
             "    invoke-static {p2}, Lcom/newtube/mobile/ui/common/ShortsHelper;->isHttpForbidden(Ljava/lang/Throwable;)Z\n\n"
@@ -924,11 +968,71 @@ def hook_shorts_speed(unpacked):
             "    return-void\n"
             ".end method\n"
         )
+    if "tubrMaybePreloadNextShort(" not in shorts_text:
+        extra_methods += (
+            "\n\n.method public tubrMaybePreloadNextShort(Ljava/lang/String;)V\n"
+            "    .locals 4\n"
+            '    .param p1, "reason"    # Ljava/lang/String;\n\n'
+            "    iget-boolean v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mActive:Z\n\n"
+            "    if-eqz v0, :cond_ab_pre_done\n\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    if-eqz v0, :cond_ab_pre_done\n\n"
+            "    iget v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mCurrentPosition:I\n\n"
+            "    if-ltz v1, :cond_ab_pre_done\n\n"
+            "    invoke-interface {v0}, Landroidx/media3/common/Player;->getPlaybackState()I\n\n"
+            "    move-result v1\n\n"
+            "    invoke-interface {v0}, Landroidx/media3/common/Player;->isLoading()Z\n\n"
+            "    move-result v2\n\n"
+            "    invoke-interface {v0}, Landroidx/media3/common/Player;->getBufferedPercentage()I\n\n"
+            "    move-result v3\n\n"
+            "    invoke-static {v1, v2, v3}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPreloadNextShort(IZI)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_pre_done\n\n"
+            "    iget v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mCurrentPosition:I\n\n"
+            "    invoke-static {v0, p1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->logPreloadNext(ILjava/lang/String;)V\n\n"
+            "    invoke-direct {p0, v0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->preloadAdjacentShorts(I)V\n\n"
+            "    :cond_ab_pre_done\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+    if extra_methods:
         with open(shorts_path, "w", encoding="utf-8") as f:
-            f.write(shorts_text + recover_method)
-        print("  [hooked] ShortsFeedController.smali :: added tubrRecoverActiveShort")
+            f.write(shorts_text + extra_methods)
+        print("  [hooked] ShortsFeedController.smali :: added tubrRecoverActiveShort & tubrMaybePreloadNextShort")
 
-    def tx_start_fresh_load_lambda20(body):
+    def tx_start_fresh_load(body):
+        clear_anchor = (
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    invoke-interface {v1}, Landroidx/media3/common/Player;->clearMediaItems()V\n"
+        )
+        if body.count(clear_anchor) != 1:
+            raise RuntimeError("Could not find unique clearMediaItems anchor in ShortsFeedController.startFreshLoad")
+        clear_inject = (
+            clear_anchor + "\n"
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPreloadDisposable:Lio/reactivex/rxjava3/disposables/Disposable;\n\n"
+            "    if-eqz v1, :cond_ab_no_predisp\n\n"
+            "    :try_start_ab_predisp\n"
+            "    invoke-interface {v1}, Lio/reactivex/rxjava3/disposables/Disposable;->isDisposed()Z\n\n"
+            "    move-result v2\n\n"
+            "    if-nez v2, :cond_ab_predisp_null\n\n"
+            "    invoke-interface {v1}, Lio/reactivex/rxjava3/disposables/Disposable;->dispose()V\n"
+            "    :try_end_ab_predisp\n"
+            "    .catch Ljava/lang/Throwable; {:try_start_ab_predisp .. :try_end_ab_predisp} :catch_ab_predisp\n\n"
+            "    :catch_ab_predisp\n"
+            "    :cond_ab_predisp_null\n"
+            "    const/4 v1, 0x0\n\n"
+            "    iput-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPreloadDisposable:Lio/reactivex/rxjava3/disposables/Disposable;\n\n"
+            "    :cond_ab_no_predisp\n"
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPreloadPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    if-eqz v1, :cond_ab_no_preplayer\n\n"
+            "    invoke-interface {v1}, Landroidx/media3/common/Player;->stop()V\n\n"
+            "    invoke-interface {v1}, Landroidx/media3/common/Player;->clearMediaItems()V\n\n"
+            "    :cond_ab_no_preplayer\n"
+            "    const/4 v1, 0x0\n\n"
+            "    iput-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPreloadedVideoId:Ljava/lang/String;\n"
+        )
+        body = body.replace(clear_anchor, clear_inject, 1)
+
         anchor = (
             "    new-instance v5, Lcom/newtube/mobile/ui/browse/ShortsFeedController$$ExternalSyntheticLambda20;\n\n"
             "    invoke-direct {v5, p2}, Lcom/newtube/mobile/ui/browse/ShortsFeedController$$ExternalSyntheticLambda20;-><init>(Lcom/newtube/mobile/ui/browse/ShortsFeedController$ShortViewHolder;)V\n"
@@ -944,7 +1048,7 @@ def hook_shorts_speed(unpacked):
     replace_method_region(
         shorts_path,
         "private startFreshLoad(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;Lcom/newtube/mobile/ui/browse/ShortsFeedController$ShortViewHolder;)V",
-        tx_start_fresh_load_lambda20,
+        tx_start_fresh_load,
     )
 
     lambda20_path = find_single(unpacked, "com/newtube/mobile/ui/browse/ShortsFeedController$$ExternalSyntheticLambda20.smali")
@@ -1031,7 +1135,37 @@ def hook_shorts_speed(unpacked):
             "    invoke-static {v0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->clearShortRetry(Ljava/lang/String;)V\n\n"
             "    .line 214\n"
         )
-        return body.replace(ready_anchor, ready_inject, 1)
+        body = body.replace(ready_anchor, ready_inject, 1)
+
+        ready_preload_anchor = (
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController$1;->this$0:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController$1;->this$0:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->-$$Nest$fgetmCurrentPosition(Lcom/newtube/mobile/ui/browse/ShortsFeedController;)I\n\n"
+            "    move-result v1\n\n"
+            "    invoke-static {v0, v1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->-$$Nest$mpreloadAdjacentShorts(Lcom/newtube/mobile/ui/browse/ShortsFeedController;I)V\n"
+        )
+        if body.count(ready_preload_anchor) != 1:
+            raise RuntimeError("Could not find unique STATE_READY preload anchor in ShortsFeedController$1.onPlaybackStateChanged")
+        ready_preload_inject = (
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController$1;->this$0:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            '    const-string v1, "ready"\n\n'
+            "    invoke-virtual {v0, v1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrMaybePreloadNextShort(Ljava/lang/String;)V\n"
+        )
+        body = body.replace(ready_preload_anchor, ready_preload_inject, 1)
+
+        ended_anchor = (
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController$1;->this$0:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    invoke-static {v0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->-$$Nest$monShortPlaybackEnded(Lcom/newtube/mobile/ui/browse/ShortsFeedController;)V\n"
+        )
+        if body.count(ended_anchor) != 1:
+            raise RuntimeError("Could not find unique STATE_ENDED anchor in ShortsFeedController$1.onPlaybackStateChanged")
+        ended_inject = (
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController$1;->this$0:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            '    const-string v1, "ended"\n\n'
+            "    invoke-virtual {v0, v1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrMaybePreloadNextShort(Ljava/lang/String;)V\n\n"
+            + ended_anchor
+        )
+        return body.replace(ended_anchor, ended_inject, 1)
 
     replace_method_region(
         shorts_listener_path,
@@ -1041,8 +1175,9 @@ def hook_shorts_speed(unpacked):
 
     with open(shorts_listener_path, "r", encoding="utf-8") as f:
         listener_text = f.read()
+    extra_listener = ""
     if "onPlayerError(" not in listener_text:
-        on_error_method = (
+        extra_listener += (
             "\n\n.method public onPlayerError(Landroidx/media3/common/PlaybackException;)V\n"
             "    .locals 2\n"
             '    .param p1, "error"    # Landroidx/media3/common/PlaybackException;\n\n'
@@ -1052,9 +1187,23 @@ def hook_shorts_speed(unpacked):
             "    return-void\n"
             ".end method\n"
         )
+    if "onIsLoadingChanged(" not in listener_text:
+        extra_listener += (
+            "\n\n.method public onIsLoadingChanged(Z)V\n"
+            "    .locals 2\n"
+            '    .param p1, "isLoading"    # Z\n\n'
+            "    if-nez p1, :cond_ab_still_loading\n\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController$1;->this$0:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            '    const-string v1, "loaded"\n\n'
+            "    invoke-virtual {v0, v1}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrMaybePreloadNextShort(Ljava/lang/String;)V\n\n"
+            "    :cond_ab_still_loading\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+    if extra_listener:
         with open(shorts_listener_path, "w", encoding="utf-8") as f:
-            f.write(listener_text + on_error_method)
-        print("  [hooked] ShortsFeedController$1.smali :: added onPlayerError -> tubrRecoverActiveShort")
+            f.write(listener_text + extra_listener)
+        print("  [hooked] ShortsFeedController$1.smali :: added onPlayerError & onIsLoadingChanged")
 
     def tx_load_initial_shorts_err(body):
         anchor = (

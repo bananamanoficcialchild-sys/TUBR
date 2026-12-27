@@ -1048,6 +1048,28 @@ public final class AntiBlockSelfTest {
         pass("testShortsRecoveryHelpers");
     }
 
+    private static void testShortsNextPreloadGate() {
+        // IDLE (1) and BUFFERING (2) -> always load current Short first
+        assertTrue("IDLE !loading 100% -> false", !com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(1, false, 100));
+        assertTrue("BUFFERING !loading 100% -> false", !com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(2, false, 100));
+        assertTrue("BUFFERING loading 50% -> false", !com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(2, true, 50));
+
+        // STATE_READY (3) -> wait until current Short finishes loading (!isLoading) or buffered >= 95%
+        assertTrue("READY loading 40% -> false", !com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(3, true, 40));
+        assertTrue("READY loading 94% -> false", !com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(3, true, 94));
+        assertTrue("READY loading 95% -> true", com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(3, true, 95));
+        assertTrue("READY !loading 60% -> true", com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(3, false, 60));
+
+        // STATE_ENDED (4) -> always preload next
+        assertTrue("ENDED loading 0% -> true", com.newtube.mobile.ui.common.ShortsHelper.shouldPreloadNextShort(4, true, 0));
+
+        // Safe logging helpers on host JVM
+        com.newtube.mobile.ui.common.ShortsHelper.logPreloadNext(0, "loaded");
+        com.newtube.mobile.ui.common.ShortsHelper.logFormatInfo("abc", false, false, false, false, true, true, "Sign in to confirm you're not a bot");
+        com.newtube.mobile.ui.common.ShortsHelper.logFormatInfo("abc", true, false, false, false, false, false, null);
+        pass("testShortsNextPreloadGate");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -1066,6 +1088,7 @@ public final class AntiBlockSelfTest {
         testSettingsTranslator();
         testShortsHelper();
         testShortsRecoveryHelpers();
+        testShortsNextPreloadGate();
         testNetworkMonitorPolicy();
         testLaunchLogoRays();
         System.out.println("ALL " + passed + " TESTS PASSED.");

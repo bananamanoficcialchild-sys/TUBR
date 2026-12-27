@@ -77,6 +77,23 @@ public final class ShortsHelper {
     }
 
     /**
+     * Returns true when it is safe to preload strictly the next Short (pos + 1)
+     * without stealing bandwidth from the active Short on slow/bad Wi-Fi:
+     *   - STATE_ENDED (4): always preload next.
+     *   - STATE_READY (3): preload once finished loading (!isLoading) or buffered >= 95%.
+     *   - Otherwise (IDLE / BUFFERING): always load current Short first.
+     */
+    public static boolean shouldPreloadNextShort(int playbackState, boolean isLoading, int bufferedPct) {
+        if (playbackState == 4) {
+            return true;
+        }
+        if (playbackState == 3) {
+            return !isLoading || bufferedPct >= 95;
+        }
+        return false;
+    }
+
+    /**
      * Uses tighter buffer targets for Shorts players while Anti-block is ON so
      * playback starts faster and the preload player does not hoard 20s of data.
      */
@@ -218,6 +235,29 @@ public final class ShortsHelper {
 
     public static void logFormatInfo(String videoId, boolean dash, boolean sabr, boolean hls, boolean url) {
         safeLog("format video=" + videoId + " dash=" + dash + " sabr=" + sabr + " hls=" + hls + " url=" + url);
+    }
+
+    public static void logFormatInfo(
+            String videoId,
+            boolean dash,
+            boolean sabr,
+            boolean hls,
+            boolean url,
+            boolean unplayable,
+            boolean botCheck,
+            String reason) {
+        safeLog("format video=" + videoId
+                + " dash=" + dash
+                + " sabr=" + sabr
+                + " hls=" + hls
+                + " url=" + url
+                + " unplayable=" + unplayable
+                + " botCheck=" + botCheck
+                + (reason != null ? " reason=" + reason : ""));
+    }
+
+    public static void logPreloadNext(int currentPos, String reason) {
+        safeLog("preload_next pos=" + currentPos + " next=" + (currentPos + 1) + " reason=" + reason);
     }
 
     public static void logSourceBuilt(String videoId, String kind) {
