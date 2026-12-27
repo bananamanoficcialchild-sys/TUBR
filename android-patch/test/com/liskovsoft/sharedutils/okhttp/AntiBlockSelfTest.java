@@ -605,11 +605,9 @@ public final class AntiBlockSelfTest {
                     out.write(serverHello);
                     out.flush();
                     cli.shutdownOutput();
-                    // Drain any trailing split bytes (e.g. +5 TLS record header) so Linux sends FIN, not RST.
                     cli.setSoTimeout(200);
                     try {
                         while (in.read(tmp) != -1) {
-                            // discard trailing bytes
                         }
                     } catch (Throwable ignored) {
                     }
@@ -647,7 +645,9 @@ public final class AntiBlockSelfTest {
     private static void testAllStrategiesParseAndProxy() throws Exception {
         assertTrue("native ciadpi must be available in host test", NativeCiadpi.isAvailable());
         List<AntiBlockStrategies.Strategy> all = AntiBlockStrategies.all();
-        assertEquals("expected 51 total strategies", 51, all.size());
+        assertEquals("expected 5 total strategies", 5, all.size());
+        assertEquals("default strategy must be step_split_wide", "step_split_wide", AntiBlockStrategies.defaultStrategy().id);
+        assertEquals("removed strategy falls back to step_split_wide", "step_split_wide", AntiBlockStrategies.byId("deep_disorder").id);
         int nativeCount = 0;
         for (AntiBlockStrategies.Strategy s : all) {
             for (String arg : s.getArgs()) {
@@ -666,7 +666,7 @@ public final class AntiBlockSelfTest {
             proxyClientHelloAndVerify(port, "rr1---sn-4g5e6ns7.googlevideo.com", s.id);
         }
         NativeCiadpi.stop();
-        assertEquals("expected 50 native strategies", 50, nativeCount);
+        assertEquals("expected 5 native strategies", 5, nativeCount);
         pass("testAllStrategiesParseAndProxy");
     }
 
@@ -721,7 +721,7 @@ public final class AntiBlockSelfTest {
     }
 
     private static void testMultiStrategySelectionPolicy() {
-        List<AntiBlockStrategies.Strategy> list = AntiBlockStrategies.all().subList(0, 8);
+        List<AntiBlockStrategies.Strategy> list = AntiBlockStrategies.all();
         // Case 1: scanAll=false short-circuits ONLY on fast winner (>= 250 KB/s, <= 1500 ms).
         com.newtube.mobile.ui.settings.AntiBlockTester.Result r1 =
                 com.newtube.mobile.ui.settings.AntiBlockTester.Policy.runMultiStrategyProbe(
@@ -749,7 +749,7 @@ public final class AntiBlockSelfTest {
                                 return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
                                         true, false, 900, 60, null, s.shortName, s.id, s.shortName, 1);
                             }
-                            if (s.id.equals(list.get(6).id)) {
+                            if (s.id.equals(list.get(3).id)) {
                                 return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
                                         true, false, 700, 180, null, s.shortName, s.id, s.shortName, 1);
                             }
@@ -759,8 +759,8 @@ public final class AntiBlockSelfTest {
                         null,
                         false);
         assertTrue("r2 ok", r2.ok);
-        assertEquals("r2 scanned all 8", 8, r2.testedCount);
-        assertEquals("r2 picked faster #7", list.get(6).id, r2.strategyId);
+        assertEquals("r2 scanned all 5", 5, r2.testedCount);
+        assertEquals("r2 picked faster #4", list.get(3).id, r2.strategyId);
 
         // Case 3: scanAll=true tests ALL 8 even when #1 is a fast winner, and picks the fastest overall.
         com.newtube.mobile.ui.settings.AntiBlockTester.Result r3 =
@@ -771,7 +771,7 @@ public final class AntiBlockSelfTest {
                                 return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
                                         true, false, 400, 300, null, s.shortName, s.id, s.shortName, 1);
                             }
-                            if (s.id.equals(list.get(7).id)) {
+                            if (s.id.equals(list.get(4).id)) {
                                 return new com.newtube.mobile.ui.settings.AntiBlockTester.Result(
                                         true, false, 350, 900, null, s.shortName, s.id, s.shortName, 1);
                             }
@@ -781,8 +781,8 @@ public final class AntiBlockSelfTest {
                         null,
                         true);
         assertTrue("r3 ok", r3.ok);
-        assertEquals("r3 scanned all 8", 8, r3.testedCount);
-        assertEquals("r3 picked fastest #8", list.get(7).id, r3.strategyId);
+        assertEquals("r3 scanned all 5", 5, r3.testedCount);
+        assertEquals("r3 picked fastest #5", list.get(4).id, r3.strategyId);
 
         // Case 4: all fail -> ok=false, testedCount=8, video CDN error prioritized over generic web error.
         com.newtube.mobile.ui.settings.AntiBlockTester.Result r4 =
@@ -796,7 +796,7 @@ public final class AntiBlockSelfTest {
                         null,
                         false);
         assertTrue("r4 failed", !r4.ok);
-        assertEquals("r4 tested all 8", 8, r4.testedCount);
+        assertEquals("r4 tested all 5", 5, r4.testedCount);
         assertTrue("r4 preserves Video CDN error", r4.errorDetail != null && r4.errorDetail.contains("Video CDN"));
 
         // Case 5: fast startup (600ms, 300 KB/s) beats slow startup (8000ms, 500 KB/s) even with lower throughput.
@@ -866,119 +866,6 @@ public final class AntiBlockSelfTest {
         pass("testShortsHelper");
     }
 
-    private static com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement makeBenchMeasurement(
-            String id, String name, String cat, String[] args, boolean baselineOnly,
-            int passesRun, int passesOk, long webMs, long ggcMs, long maxGgcMs, long vid64Kbps,
-            boolean v192Ok, long v192Kbps, String failStage, String failError) {
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement m =
-                new com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement();
-        m.id = id;
-        m.name = name;
-        m.category = cat;
-        m.useNativeCiadpi = !baselineOnly;
-        m.baselineOnly = baselineOnly;
-        m.args = args;
-        for (int i = 1; i <= passesRun; i++) {
-            com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.PassSample p =
-                    new com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.PassSample();
-            p.passIndex = i;
-            if (i <= passesOk) {
-                p.ok = true;
-                p.webOk = true; p.webCode = 204; p.webMs = webMs;
-                p.apiOk = true; p.apiCode = 204; p.apiMs = webMs + 20;
-                p.thumbOk = true; p.thumbMs = 150; p.thumbBytes = 15000; p.thumbKbps = 98;
-                p.ggcPingOk = true; p.ggcPingCode = 204; p.ggcPingMs = (i == passesOk ? maxGgcMs : ggcMs);
-                p.video64kOk = true; p.video64kMs = 100; p.video64kKbps = vid64Kbps;
-                if (i == 1) {
-                    p.video192kOk = v192Ok;
-                    p.video192kMs = v192Ok ? 300 : 8000;
-                    p.video192kKbps = v192Kbps;
-                    p.video192kStalled = !v192Ok;
-                }
-            } else {
-                p.ok = false;
-                p.failStage = failStage;
-                p.failError = failError;
-            }
-            m.passes.add(p);
-        }
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.aggregate(m);
-        return m;
-    }
-
-    private static void testBenchmarkScoringAndJsonExport() throws Exception {
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement failed =
-                makeBenchMeasurement("fail_1", "Failed Strategy", "core", new String[] { "-d1" }, false,
-                        1, 0, 0, 0, 0, 0, false, 0, "video_64k", "SocketTimeoutException");
-        assertEquals("failed score must be 0", 0L, failed.score);
-        assertTrue("failed must not be passing", !failed.isPassing());
-
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement flaky =
-                makeBenchMeasurement("flaky_1", "Flaky Strategy", "core", new String[] { "-o1" }, false,
-                        3, 1, 200, 250, 250, 400, true, 350, "ggc_ping", "IOException");
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement slow =
-                makeBenchMeasurement("slow_1", "Slow Reliable", "core", new String[] { "-d1", "-d3+s" }, false,
-                        3, 3, 2500, 3200, 4000, 120, false, 0, null, null);
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement best =
-                makeBenchMeasurement("best_1", "Fast Reliable", "tlsrec_precision", new String[] { "-o1", "-r-5+se" }, false,
-                        3, 3, 180, 220, 260, 650, true, 520, null, null);
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement s4 =
-                makeBenchMeasurement("s4", "Strat 4", "step_repeat", new String[] { "-s3:5:2+sm" }, false,
-                        3, 3, 400, 450, 500, 300, true, 250, null, null);
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement s5 =
-                makeBenchMeasurement("s5", "Strat 5", "high_ttl_fake", new String[] { "-t8" }, false,
-                        3, 3, 500, 550, 600, 280, true, 220, null, null);
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement s6 =
-                makeBenchMeasurement("s6", "Strat 6", "overlap_fake", new String[] { "-f-1" }, false,
-                        3, 3, 700, 750, 800, 200, true, 180, null, null);
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement base =
-                makeBenchMeasurement("direct_doh_only", "Direct DoH-only baseline", "baseline", new String[0], true,
-                        3, 3, 150, 190, 200, 900, true, 800, null, null);
-
-        assertTrue("best beats flaky", best.score > flaky.score);
-        assertTrue("best beats slow", best.score > slow.score);
-
-        List<com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement> input = Arrays.asList(
-                failed, flaky, slow, s6, s5, s4, best, base);
-        List<com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.StrategyMeasurement> sorted =
-                com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.rankAndSort(input);
-        assertEquals("baseline highest score first", "direct_doh_only", sorted.get(0).id);
-        assertEquals("best non-baseline winner skips baseline", "best_1",
-                com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.bestNonBaselineWinner(sorted).id);
-        assertEquals("failed sorted last", "fail_1", sorted.get(sorted.size() - 1).id);
-
-        com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.ReportMeta meta =
-                new com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.ReportMeta();
-        meta.appVersion = "1.0.12";
-        meta.versionCode = 10012;
-        meta.vpnActive = false;
-        meta.networkTransport = "WIFI";
-        meta.carrierName = "TestCarrier";
-        meta.discoveredGgcHost = "rr1---sn-test.googlevideo.com";
-        meta.totalCandidates = input.size();
-        meta.totalDurationSec = 42;
-
-        String json = com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.toJson(
-                new com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.BenchmarkReport(meta, sorted));
-        JSONObject root = new JSONObject(json);
-        JSONObject metaJson = root.getJSONObject("meta");
-        assertEquals("meta vpnActive", false, metaJson.getBoolean("vpnActive"));
-        assertEquals("meta networkTransport", "WIFI", metaJson.getString("networkTransport"));
-        assertEquals("meta passedCount", 7, metaJson.getInt("passedCount"));
-        JSONArray top5 = root.getJSONArray("top5");
-        assertEquals("top5 capped at 5", 5, top5.length());
-        assertEquals("top5[0] is direct_doh_only", "direct_doh_only", top5.getJSONObject(0).getString("id"));
-        assertEquals("top5[1] is best_1", "best_1", top5.getJSONObject(1).getString("id"));
-        JSONArray results = root.getJSONArray("results");
-        assertEquals("all 8 results exported", 8, results.length());
-        JSONObject bestJson = results.getJSONObject(1);
-        assertEquals("best args length", 2, bestJson.getJSONArray("args").length());
-        assertEquals("best passes length", 3, bestJson.getJSONArray("passes").length());
-        JSONObject failJson = results.getJSONObject(7);
-        assertEquals("fail stage preserved", "video_64k", failJson.getString("failStage"));
-        pass("testBenchmarkScoringAndJsonExport");
-    }
-
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -996,7 +883,6 @@ public final class AntiBlockSelfTest {
         testAutoSuggestDecisionAndParsing();
         testSettingsTranslator();
         testShortsHelper();
-        testBenchmarkScoringAndJsonExport();
         System.out.println("ALL " + passed + " TESTS PASSED.");
     }
 }

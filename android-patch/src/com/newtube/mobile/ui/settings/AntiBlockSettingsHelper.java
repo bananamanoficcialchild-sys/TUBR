@@ -62,16 +62,6 @@ public final class AntiBlockSettingsHelper {
         );
         strategyRow.keywords("strategy bypass dpi auto tune ciadpi sni " + s.extraKeywords);
         rows.add(strategyRow);
-
-        // TEMPORARY BENCHMARK MINI-UPDATE (v1.0.12) - DELETE IN v1.0.13
-        SettingsRow benchmarkRow = SettingsRow.action(
-                s.benchmarkRowTitle,
-                s.benchmarkRowSummary,
-                page -> AntiBlockBenchmark.launchFromSettings(
-                        page != null && page.isAdded() ? page.requireContext() : context, page)
-        );
-        benchmarkRow.keywords("benchmark test export json report file measure " + s.extraKeywords);
-        rows.add(benchmarkRow);
     }
 
     public static int proxyDataSource(Context context, boolean proxyOn) {

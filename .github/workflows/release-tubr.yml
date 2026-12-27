@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.12'
+        default: 'v1.0.13'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,9 +237,9 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Temporary benchmark mini-update (will be removed in v1.0.13): added 'Benchmark all strategies (export file)' right under Bypass strategy in Settings.",
-                  "Tests 52 candidates (DoH-only baseline + 51 non-root 2026 Russian TSPU strategies including high TTLs 6–15, end-of-SNI TLSRec, step-repeat split/disorder, overlap fakes, DisOOB combos, and GGC split-host) with repeat consistency passes and 64KB + 192KB videoplayback probes.",
-                  "Checks and warns if VPN is active before running, saves a full JSON report to Downloads/tubr_benchmark_*.json, and offers a Share sheet plus Apply #1 winner."
+                  "Removed the temporary v1.0.12 benchmark & JSON export UI and trimmed Anti-block to the Top 5 fastest strategies proven on real MegaFon Russia cellular (VPN OFF, 52 tested, 6 passed 3/3).",
+                  "New default strategy #1: Wide Step Split 5:8:2 + TLSRec (-s5:8:2+sm -r1+s) — 4.0× faster sustained video (410 KB/s vs 102 KB/s on old deep_disorder) and nearly 2× faster GGC handshake (277 ms median, 279 ms max vs 526–825 ms).",
+                  "Top 5 kept: (1) Wide Step Split 5:8:2 + TLSRec, (2) Step Split 3:5:2 + TLSRec (343 KB/s, 281 ms), (3) End-of-SNI TLSRec + Disorder (147 KB/s, 385 ms), (4) Buf 4500 + OOB + End TLSRec + Dis (146 KB/s, 393 ms), (5) Smart Multi-Chain Auto fallback (127 KB/s, 391 ms)."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -262,7 +262,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -292,32 +292,26 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Temporary Full-Strategy Benchmark Mini-Update
-          > This is a **temporary measurement release** so we can test 52 non-root bypass candidates on your real Russian network (with VPN **OFF**) and keep only the **Top 5** fastest strategies in \`v1.0.13\` (removing this benchmark UI afterward).
-
-          - **New Settings Row:** **Benchmark all strategies (export file)** (RU: *Бенчмарк всех стратегий (экспорт файла)*), right under **Bypass strategy**.
-          - **52 candidates tested (all non-root, zero \`-S\`/\`-Y\`):**
-            - Direct DoH-only baseline (measures raw ISP blocking with DPI bypass OFF).
-            - All 13 existing core \`byedpi\` strategies + Pure-Java TLS Record Split fallback.
-            - **37 new late-2026 Russian TSPU strategies:** high fake TTLs (\`-t6\`, \`-t7\`, \`-t8\`, \`-t12\`, \`-t15\`) + fake offsets (\`-O1\`, \`-O4\`) with RU-whitelisted SNIs (\`ya.ru\`, \`vk.com\`, \`vk.ru\`, \`rutube.ru\`, \`ozon.ru\`, \`wb.ru\`), end-of-SNI TLSRec (\`-r-5+se\`), step-repeat split/disorder (\`-s3:5:2+sm\`, \`-d3:5:3+s\`, \`-d10:3:4+sm\`), TTL-free overlap fakes (\`-f-1\`, \`-f-43\`, \`-f-200\`, \`-f64+se\`), DisOOB/OOB/TLS-minor combos, and GGC split-host presets.
-          - **Deep real-network measurement & repeat passes:** measures web, Innertube API, thumbnail CDN, live \`googlevideo.com\` GGC handshake, **64 KB** + **192 KB** sustained \`videoplayback\` POSTs (with stall detection), and runs **2 extra cold-handshake repeat passes** on passing candidates.
-          - **VPN guard & file export:** warns if VPN is ON before running, stamps VPN/network transport/carrier into the report, saves \`Downloads/tubr_benchmark_<timestamp>.json\`, and provides **Share file** + **Apply #1** buttons.
-          - **Everything from \`v1.0.11\` preserved:** Shorts speed & Home Shorts card fixes, 9 themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
-
-          ### How to Run
-          1. **Turn OFF your VPN.**
-          2. Open **Tubr → Settings → Benchmark all strategies (export file)**.
-          3. Keep the screen open until it finishes (you can also tap **Apply #1** to immediately use the winner).
-          4. Tap **Share file** (or grab \`Downloads/tubr_benchmark_*.json\`) and send it back — optionally run once on **Wi-Fi** and once on **mobile data**.
+          ### What's New in **Tubr \`$VER\`** — Top 5 Real-World Winners (4× Faster Video)
+          - **Removed the temporary \`v1.0.12\` benchmark & JSON export UI** from Settings and deleted \`AntiBlockBenchmark.java\` + \`FileProvider\` stub.
+          - **Trimmed Anti-block to the Top 5 proven strategies** from your real **MegaFon Russia** cellular benchmark (**VPN OFF**, HONOR DNP-NX9, Android 17, 52 tested, 6 passed 3/3):
+            1. **Wide Step Split 5:8:2 + TLSRec** (\`-s5:8:2+sm -r1+s\`) — **NEW DEFAULT:** **237 ms** web, **277 ms** GGC (max **279 ms**), **170 KB/s** 64 KB, **410 KB/s** 192 KB (**4.0× faster** than old \`deep_disorder\`!)
+            2. **Step Split 3:5:2 (SNI mid) + TLSRec** (\`-s3:5:2+sm -r1+s\`) — **235 ms** web, **281 ms** GGC (max **293 ms**), **144 KB/s** 64 KB, **343 KB/s** 192 KB
+            3. **End-of-SNI TLSRec + Disorder** (\`-r-5+se -d1+s\`) — **312 ms** web, **385 ms** GGC (max **414 ms**), **70 KB/s** 64 KB, **147 KB/s** 192 KB
+            4. **Buf 4500 + OOB + End TLSRec + Dis** (\`-b 4500 -o1 -r-5+se -d1+s\`) — **312 ms** web, **393 ms** GGC (max **566 ms**), **74 KB/s** 64 KB, **146 KB/s** 192 KB
+            5. **Smart Multi-Chain (Auto)** — **406 ms** web, **391 ms** GGC (max **671 ms**), **73 KB/s** 64 KB, **127 KB/s** 192 KB (multi-group fallback for other carriers/Wi-Fi ISPs)
+          - **Automatic upgrade from old strategies:** anyone previously saved on \`deep_disorder\` (which scored #6 at 102 KB/s / 526–825 ms) or any removed strategy automatically switches to **Wide Step Split 5:8:2 + TLSRec**.
+          - **Updated all 15 language packs** in \`AntiBlockStrings.java\` to display 5 strategies.
+          - **Everything else preserved:** Shorts speed & Home Shorts card fixes (\`v1.0.11\`), 9 themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, pure-Java TLS Record Split internal fallback, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **16** unit & host \`libciadpi.so\` tests (all **50** native strategies validated against \`www.youtube.com\` & \`googlevideo.com\`, zero root-only flags, + new \`testBenchmarkScoringAndJsonExport\`) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - All **15** unit & host \`libciadpi.so\` tests (all **5** native strategies validated against \`www.youtube.com\` & \`googlevideo.com\`, zero root-only flags, default \`step_split_wide\`, removed \`deep_disorder\` fallback check) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
           - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.11\` to \`Tubr $VER\`, Anti-block ON + real video launch with zero crashes, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.12\` to \`Tubr $VER\`, clean top-level Settings (benchmark row gone), Anti-block ON + real video launch with zero crashes, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
