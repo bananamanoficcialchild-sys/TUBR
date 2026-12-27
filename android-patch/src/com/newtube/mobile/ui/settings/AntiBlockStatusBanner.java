@@ -7,43 +7,61 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOverlay;
 import android.view.animation.DecelerateInterpolator;
-import android.widget.FrameLayout;
 
 import com.newtube.mobile.ui.common.AccentTheme;
 
 import java.lang.ref.WeakReference;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Non-blocking progress fill rendered INSIDE Tubr's bottom selector bar capsule
- * (R.id.mobile_bottom_nav_capsule) using the user's active theme accent color (green on Tubr
- * default, Gold/Sunset/Ocean/etc. on other themes). Never covers the screen or intercepts touches,
- * and smoothly follows Activity navigation while Anti-block scans in the background.
+ * Non-blocking animated progress fill rendered via {@link ViewOverlay} on Tubr's bottom selector
+ * bar capsule ({@code R.id.mobile_bottom_nav_capsule}) using the active theme accent color.
+ *
+ * <p>Uses {@code ViewOverlay} rather than adding a child {@link View} so the capsule's
+ * {@code wrap_content} measure/layout dimensions can NEVER inflate or shift.
  */
 public final class AntiBlockStatusBanner {
-    private static final String FILL_TAG = "tubr_antiblock_nav_fill";
     private static final int FALLBACK_PRIMARY = 0xFF1DB954;
     private static final int FALLBACK_BRIGHT = 0xFF4ADE80;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean sRegistered = new AtomicBoolean(false);
+    // Accessed strictly on the main thread.
+    private static final WeakHashMap<Activity, Attachment> sAttachments = new WeakHashMap<>();
 
     private static volatile WeakReference<Activity> sCurrentActivity = new WeakReference<>(null);
     private static volatile boolean sVisible = false;
     private static volatile String sText = "";
     private static volatile float sProgress = 0.0f;
     private static Runnable sPendingHide;
+
+    private static final class Attachment {
+        final View target;
+        final BottomBarProgressDrawable drawable;
+        final View.OnLayoutChangeListener layoutListener;
+
+        Attachment(View target, BottomBarProgressDrawable drawable, View.OnLayoutChangeListener layoutListener) {
+            this.target = target;
+            this.drawable = drawable;
+            this.layoutListener = layoutListener;
+        }
+    }
 
     private AntiBlockStatusBanner() {
     }
@@ -63,7 +81,7 @@ public final class AntiBlockStatusBanner {
 
             @Override
             public void onActivityPaused(Activity activity) {
-                detachFromActivity(activity);
+                MAIN.post(() -> detachFromActivity(activity));
                 Activity cur = sCurrentActivity.get();
                 if (cur == activity) {
                     sCurrentActivity = new WeakReference<>(null);
@@ -72,7 +90,7 @@ public final class AntiBlockStatusBanner {
 
             @Override
             public void onActivityDestroyed(Activity activity) {
-                detachFromActivity(activity);
+                MAIN.post(() -> detachFromActivity(activity));
                 Activity cur = sCurrentActivity.get();
                 if (cur == activity) {
                     sCurrentActivity = new WeakReference<>(null);
@@ -140,35 +158,37 @@ public final class AntiBlockStatusBanner {
         sProgress = 1.0f;
         MAIN.post(() -> {
             cancelPendingHide();
-            Activity act = getCurrentActivity();
+            final Activity act = getCurrentActivity();
             if (act == null || !sVisible) {
                 sVisible = false;
                 sText = "";
                 sProgress = 0.0f;
+                if (act != null) {
+                    detachFromActivity(act);
+                }
                 return;
             }
-            BottomBarProgressView v = findFillView(act);
-            if (v != null) {
-                v.setProgress(1.0f, true, 220L);
+            Attachment att = sAttachments.get(act);
+            if (att != null) {
+                att.drawable.setProgress(1.0f, true, 220L);
             }
             Runnable hideTask = () -> {
-                Activity a2 = getCurrentActivity();
-                BottomBarProgressView v2 = a2 != null ? findFillView(a2) : null;
-                if (v2 != null) {
-                    v2.animate().alpha(0f).setDuration(280L).setListener(new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animation) {
-                            sVisible = false;
-                            sText = "";
-                            sProgress = 0.0f;
-                            detachFromActivity(a2);
-                        }
-                    }).start();
+                final Activity a2 = getCurrentActivity();
+                final Attachment att2 = a2 != null ? sAttachments.get(a2) : null;
+                if (att2 != null) {
+                    att2.drawable.fadeOut(() -> {
+                        sVisible = false;
+                        sText = "";
+                        sProgress = 0.0f;
+                        detachFromActivity(a2);
+                    });
                 } else {
                     sVisible = false;
                     sText = "";
                     sProgress = 0.0f;
-                    detachFromActivity(a2);
+                    if (a2 != null) {
+                        detachFromActivity(a2);
+                    }
                 }
             };
             sPendingHide = hideTask;
@@ -185,6 +205,9 @@ public final class AntiBlockStatusBanner {
             Activity act = sCurrentActivity.get();
             if (act != null) {
                 detachFromActivity(act);
+            }
+            for (Activity a : sAttachments.keySet().toArray(new Activity[0])) {
+                detachFromActivity(a);
             }
         });
     }
@@ -239,14 +262,14 @@ public final class AntiBlockStatusBanner {
         return Math.round(value * ctx.getResources().getDisplayMetrics().density);
     }
 
-    private static ViewGroup findCapsule(Activity activity) {
+    private static View findCapsule(Activity activity) {
         try {
             int capsuleId = activity.getResources().getIdentifier(
                     "mobile_bottom_nav_capsule", "id", activity.getPackageName());
             if (capsuleId != 0) {
                 View v = activity.findViewById(capsuleId);
-                if (v instanceof ViewGroup) {
-                    return (ViewGroup) v;
+                if (v != null) {
+                    return v;
                 }
             }
         } catch (Throwable ignored) {
@@ -254,28 +277,19 @@ public final class AntiBlockStatusBanner {
         return null;
     }
 
-    private static BottomBarProgressView findFillView(Activity activity) {
-        if (activity == null) {
-            return null;
+    private static void syncBounds(View target, BottomBarProgressDrawable drawable, boolean slimFallback) {
+        int w = target.getWidth();
+        int h = target.getHeight();
+        if (w <= 0 || h <= 0) {
+            drawable.setBounds(0, 0, 0, 0);
+            return;
         }
-        try {
-            ViewGroup capsule = findCapsule(activity);
-            if (capsule != null) {
-                View v = capsule.findViewWithTag(FILL_TAG);
-                if (v instanceof BottomBarProgressView) {
-                    return (BottomBarProgressView) v;
-                }
-            }
-            View content = activity.findViewById(android.R.id.content);
-            if (content instanceof ViewGroup) {
-                View v = content.findViewWithTag(FILL_TAG);
-                if (v instanceof BottomBarProgressView) {
-                    return (BottomBarProgressView) v;
-                }
-            }
-        } catch (Throwable ignored) {
+        if (slimFallback) {
+            int barH = Math.max(4, dp(target.getContext(), 6));
+            drawable.setBounds(0, Math.max(0, h - barH), w, h);
+        } else {
+            drawable.setBounds(0, 0, w, h);
         }
-        return null;
     }
 
     private static void detachFromActivity(Activity activity) {
@@ -283,25 +297,15 @@ public final class AntiBlockStatusBanner {
             return;
         }
         try {
-            ViewGroup capsule = findCapsule(activity);
-            if (capsule != null) {
-                View existing = capsule.findViewWithTag(FILL_TAG);
-                if (existing != null) {
-                    if (existing instanceof BottomBarProgressView) {
-                        ((BottomBarProgressView) existing).cancelAnim();
-                    }
-                    capsule.removeView(existing);
-                }
+            Attachment att = sAttachments.remove(activity);
+            if (att == null) {
+                return;
             }
-            View content = activity.findViewById(android.R.id.content);
-            if (content instanceof ViewGroup) {
-                View existing = content.findViewWithTag(FILL_TAG);
-                if (existing != null) {
-                    if (existing instanceof BottomBarProgressView) {
-                        ((BottomBarProgressView) existing).cancelAnim();
-                    }
-                    ((ViewGroup) content).removeView(existing);
-                }
+            att.drawable.cancelAnims();
+            att.target.removeOnLayoutChangeListener(att.layoutListener);
+            ViewOverlay overlay = att.target.getOverlay();
+            if (overlay != null) {
+                overlay.remove(att.drawable);
             }
         } catch (Throwable ignored) {
         }
@@ -313,172 +317,237 @@ public final class AntiBlockStatusBanner {
         }
         try {
             int[] colors = resolveAccentColors(activity);
-            ViewGroup capsule = findCapsule(activity);
-            if (capsule != null) {
-                View existing = capsule.findViewWithTag(FILL_TAG);
-                if (existing instanceof BottomBarProgressView) {
-                    BottomBarProgressView bv = (BottomBarProgressView) existing;
-                    bv.animate().cancel();
-                    bv.setAlpha(1f);
-                    bv.setColors(colors[0], colors[1]);
-                    bv.setProgress(progress, animate, 320L);
-                    return;
-                }
-                BottomBarProgressView bv = new BottomBarProgressView(activity, false);
-                bv.setTag(FILL_TAG);
-                bv.setColors(colors[0], colors[1]);
-                bv.setProgress(progress, false, 0L);
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-                capsule.addView(bv, 0, lp);
+            View capsule = findCapsule(activity);
+            final boolean slimFallback = (capsule == null);
+            final View target = !slimFallback ? capsule : activity.findViewById(android.R.id.content);
+            if (!(target instanceof ViewGroup)) {
                 return;
             }
 
-            // Fallback slim bar at the bottom edge for Activities without the bottom nav capsule.
-            View content = activity.findViewById(android.R.id.content);
-            if (!(content instanceof FrameLayout)) {
+            Attachment existing = sAttachments.get(activity);
+            if (existing != null && existing.target == target) {
+                existing.drawable.cancelFade();
+                existing.drawable.setMasterAlpha(255);
+                existing.drawable.setColors(colors[0], colors[1]);
+                syncBounds(target, existing.drawable, slimFallback);
+                existing.drawable.setProgress(progress, animate, 320L);
                 return;
             }
-            FrameLayout root = (FrameLayout) content;
-            View existing = root.findViewWithTag(FILL_TAG);
-            if (existing instanceof BottomBarProgressView) {
-                BottomBarProgressView bv = (BottomBarProgressView) existing;
-                bv.animate().cancel();
-                bv.setAlpha(1f);
-                bv.setColors(colors[0], colors[1]);
-                bv.setProgress(progress, animate, 320L);
-                bv.bringToFront();
+            if (existing != null) {
+                detachFromActivity(activity);
+            }
+
+            ViewOverlay overlay = target.getOverlay();
+            if (overlay == null) {
                 return;
             }
-            BottomBarProgressView bv = new BottomBarProgressView(activity, true);
-            bv.setTag(FILL_TAG);
-            bv.setColors(colors[0], colors[1]);
-            bv.setProgress(progress, false, 0L);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 6), Gravity.BOTTOM);
-            root.addView(bv, lp);
-            bv.bringToFront();
+
+            final BottomBarProgressDrawable drawable = new BottomBarProgressDrawable(activity, slimFallback);
+            drawable.setColors(colors[0], colors[1]);
+            drawable.setMasterAlpha(255);
+            drawable.setProgress(progress, false, 0L);
+            syncBounds(target, drawable, slimFallback);
+            overlay.add(drawable);
+
+            View.OnLayoutChangeListener layoutListener = (v, left, top, right, bottom, oldL, oldT, oldR, oldB) -> {
+                syncBounds(v, drawable, slimFallback);
+                drawable.invalidateSelf();
+            };
+            target.addOnLayoutChangeListener(layoutListener);
+
+            if (target.getWidth() <= 0 || target.getHeight() <= 0) {
+                target.post(() -> {
+                    if (sVisible && sAttachments.get(activity) != null) {
+                        syncBounds(target, drawable, slimFallback);
+                        drawable.invalidateSelf();
+                    }
+                });
+            }
+
+            sAttachments.put(activity, new Attachment(target, drawable, layoutListener));
         } catch (Throwable ignored) {
         }
     }
 
-    private static final class BottomBarProgressView extends View {
+    private static final class BottomBarProgressDrawable extends Drawable {
         private final boolean mSlimFallback;
         private final Paint mTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint mFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint mEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path mClipPath = new Path();
-        private final RectF mBounds = new RectF();
+        private final RectF mBoundsF = new RectF();
         private final RectF mEdgeRect = new RectF();
         private final float mEdgeHeightPx;
 
         private int mPrimaryColor = FALLBACK_PRIMARY;
         private int mBrightColor = FALLBACK_BRIGHT;
         private float mProgress = 0f;
+        private int mMasterAlpha = 255;
+        private int mLastShaderLeft = Integer.MIN_VALUE;
         private int mLastShaderWidth = -1;
         private int mLastPrimary = 0;
         private int mLastBright = 0;
-        private ValueAnimator mAnimator;
+        private int mLastAlpha = -1;
+        private ValueAnimator mProgressAnim;
+        private ValueAnimator mFadeAnim;
 
-        BottomBarProgressView(Context context, boolean slimFallback) {
-            super(context);
+        BottomBarProgressDrawable(Context context, boolean slimFallback) {
             mSlimFallback = slimFallback;
             mEdgeHeightPx = dp(context, 3);
-            setClickable(false);
-            setFocusable(false);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            setWillNotDraw(false);
         }
 
         void setColors(int primary, int bright) {
             if (mPrimaryColor != primary || mBrightColor != bright) {
                 mPrimaryColor = primary;
                 mBrightColor = bright;
-                mTrackPaint.setColor(withAlpha(primary, mSlimFallback ? 0x40 : 0x32));
-                mEdgePaint.setColor(withAlpha(bright, 0xF2));
                 mLastShaderWidth = -1;
-                invalidate();
+                updatePaintAlphas();
+                invalidateSelf();
             }
+        }
+
+        void setMasterAlpha(int alpha) {
+            int clamped = Math.max(0, Math.min(255, alpha));
+            if (mMasterAlpha != clamped) {
+                mMasterAlpha = clamped;
+                updatePaintAlphas();
+                invalidateSelf();
+            }
+        }
+
+        private void updatePaintAlphas() {
+            float factor = mMasterAlpha / 255f;
+            int trackA = Math.round((mSlimFallback ? 0x40 : 0x26) * factor);
+            int edgeA = Math.round(0xF0 * factor);
+            mTrackPaint.setColor(withAlpha(mPrimaryColor, trackA));
+            mEdgePaint.setColor(withAlpha(mBrightColor, edgeA));
         }
 
         void setProgress(float target, boolean animate, long durationMs) {
             float clamped = clamp01(target);
             if (!animate || durationMs <= 0L) {
-                cancelAnim();
+                cancelProgress();
                 mProgress = clamped;
-                invalidate();
+                invalidateSelf();
                 return;
             }
-            cancelAnim();
+            cancelProgress();
             final float start = mProgress;
-            mAnimator = ValueAnimator.ofFloat(start, clamped);
-            mAnimator.setDuration(durationMs);
-            mAnimator.setInterpolator(new DecelerateInterpolator());
-            mAnimator.addUpdateListener(anim -> {
+            mProgressAnim = ValueAnimator.ofFloat(start, clamped);
+            mProgressAnim.setDuration(durationMs);
+            mProgressAnim.setInterpolator(new DecelerateInterpolator());
+            mProgressAnim.addUpdateListener(anim -> {
                 mProgress = (Float) anim.getAnimatedValue();
-                invalidate();
+                invalidateSelf();
             });
-            mAnimator.start();
+            mProgressAnim.start();
         }
 
-        void cancelAnim() {
-            if (mAnimator != null) {
-                mAnimator.cancel();
-                mAnimator = null;
+        void fadeOut(final Runnable onEnd) {
+            cancelFade();
+            mFadeAnim = ValueAnimator.ofInt(mMasterAlpha, 0);
+            mFadeAnim.setDuration(280L);
+            mFadeAnim.addUpdateListener(anim -> setMasterAlpha((Integer) anim.getAnimatedValue()));
+            mFadeAnim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (onEnd != null) {
+                        onEnd.run();
+                    }
+                }
+            });
+            mFadeAnim.start();
+        }
+
+        void cancelProgress() {
+            if (mProgressAnim != null) {
+                mProgressAnim.cancel();
+                mProgressAnim = null;
             }
         }
 
-        @Override
-        protected void onDetachedFromWindow() {
-            cancelAnim();
-            super.onDetachedFromWindow();
+        void cancelFade() {
+            if (mFadeAnim != null) {
+                mFadeAnim.cancel();
+                mFadeAnim = null;
+            }
+        }
+
+        void cancelAnims() {
+            cancelProgress();
+            cancelFade();
         }
 
         @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int w = getWidth();
-            int h = getHeight();
-            if (w <= 0 || h <= 0) {
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            int w = b.width();
+            int h = b.height();
+            if (w <= 0 || h <= 0 || mMasterAlpha <= 0) {
                 return;
             }
 
-            mBounds.set(0f, 0f, w, h);
+            mBoundsF.set(b.left, b.top, b.right, b.bottom);
             float radius = mSlimFallback ? 0f : (h / 2f);
 
             int saved = canvas.save();
             if (!mSlimFallback) {
                 mClipPath.reset();
-                mClipPath.addRoundRect(mBounds, radius, radius, Path.Direction.CW);
+                mClipPath.addRoundRect(mBoundsF, radius, radius, Path.Direction.CW);
                 canvas.clipPath(mClipPath);
             }
 
-            // 1. Subtle full-bar accent wash so the whole bottom selector bar tints in the active accent.
-            canvas.drawRect(mBounds, mTrackPaint);
+            // 1. Subtle translucent accent wash across the whole bottom selector capsule.
+            canvas.drawRect(mBoundsF, mTrackPaint);
 
-            // 2. Left-to-right progress fill covering the full height of the bottom selector bar.
+            // 2. Smooth left-to-right progress fill covering the capsule height without hiding icons.
             float fillW = w * mProgress;
             if (fillW > 0.5f) {
-                if (mLastShaderWidth != w || mLastPrimary != mPrimaryColor || mLastBright != mBrightColor) {
+                float factor = mMasterAlpha / 255f;
+                int startA = Math.round((mSlimFallback ? 0xD8 : 0x66) * factor);
+                int endA = Math.round((mSlimFallback ? 0xFF : 0x8C) * factor);
+                if (mLastShaderLeft != b.left || mLastShaderWidth != w
+                        || mLastPrimary != mPrimaryColor || mLastBright != mBrightColor
+                        || mLastAlpha != mMasterAlpha) {
                     LinearGradient grad = new LinearGradient(
-                            0f, 0f, w, 0f,
-                            withAlpha(mPrimaryColor, mSlimFallback ? 0xE6 : 0x8C),
-                            withAlpha(mBrightColor, mSlimFallback ? 0xFF : 0xC8),
+                            b.left, b.top, b.right, b.top,
+                            withAlpha(mPrimaryColor, startA),
+                            withAlpha(mBrightColor, endA),
                             Shader.TileMode.CLAMP);
                     mFillPaint.setShader(grad);
+                    mLastShaderLeft = b.left;
                     mLastShaderWidth = w;
                     mLastPrimary = mPrimaryColor;
                     mLastBright = mBrightColor;
+                    mLastAlpha = mMasterAlpha;
                 }
-                canvas.drawRect(0f, 0f, fillW, h, mFillPaint);
+                canvas.drawRect(b.left, b.top, b.left + fillW, b.bottom, mFillPaint);
 
                 // 3. Crisp bright accent line along the bottom edge of the filled region.
                 if (!mSlimFallback) {
-                    mEdgeRect.set(0f, Math.max(0f, h - mEdgeHeightPx), fillW, h);
+                    mEdgeRect.set(b.left, Math.max(b.top, b.bottom - mEdgeHeightPx), b.left + fillW, b.bottom);
                     canvas.drawRect(mEdgeRect, mEdgePaint);
                 }
             }
             canvas.restoreToCount(saved);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            setMasterAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            mTrackPaint.setColorFilter(colorFilter);
+            mFillPaint.setColorFilter(colorFilter);
+            mEdgePaint.setColorFilter(colorFilter);
+            invalidateSelf();
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
         }
     }
 }

@@ -131,6 +131,21 @@ def read_antiblock_pref(pkg):
     return ""
 
 
+def assert_bottom_nav_compact(root, stage, max_height_px=320):
+    for node in root.iter("node"):
+        rid = node.attrib.get("resource-id", "")
+        if rid.endswith(":id/mobile_bottom_nav_capsule"):
+            m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+            if m:
+                _, y1, _, y2 = map(int, m.groups())
+                height = y2 - y1
+                assert height <= max_height_px, (
+                    f"Bottom nav capsule inflated to {height}px (max {max_height_px}px) at stage: {stage} "
+                    f"(bounds={node.attrib.get('bounds')})"
+                )
+    return
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", required=True)
@@ -215,6 +230,7 @@ def main():
     assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {settings_texts[:30]}"
     strat_node = find_node_by_text(root_top, "Bypass strategy")
     assert strat_node is not None, f"Expected 'Bypass strategy' row right below Anti-block! Visible: {settings_texts[:30]}"
+    assert_bottom_nav_compact(root_top, "settings opened")
     root = root_top
     print("[OK] Found 'Anti-block', 'Bypass strategy' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
 
@@ -229,6 +245,7 @@ def main():
         time.sleep(1.0)
         check_logcat_clean(pkg, f"anti-block probe +{sec}s")
         ui = dump_ui()
+        assert_bottom_nav_compact(ui, f"anti-block probe +{sec}s")
         texts = find_all_texts(ui)
         if any("Testing anti-block" in t or "Testing strategy" in t for t in texts):
             print(f"  ... still testing (+{sec}s): {[t for t in texts if 'Testing' in t][:2]}")

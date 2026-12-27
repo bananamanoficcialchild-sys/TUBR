@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.14'
+        default: 'v1.0.15'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.15' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.15' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.15' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,9 +237,8 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Non-blocking bottom selector bar progress fill: replaced the full-screen loading dialog with an animated left-to-right progress fill directly inside the bottom navigation bar capsule using your active theme accent color (green on Tubr default, Gold/Sunset/Ocean/etc. on other themes).",
-                  "Runs in the background while Tubr is closed: added AntiBlockKeepaliveService (specialUse foreground service, stopWithTask=false, START_STICKY) so the Anti-block proxy, active strategy scans, and network monitor keep running when you leave Settings or swipe Tubr away.",
-                  "Saved Wi-Fi & per-network auto-rescan: remembers your last connected Wi-Fi (SSID + router gateway/DHCP/DNS) and mobile carrier, stays on the exact same strategy while on that network, and automatically rescans all 5 strategies in the background whenever you switch networks or providers (pre-applying any remembered winner right away so Tubr keeps working smoothly)."
+                  "Hotfix for v1.0.14: fixed the bottom navigation bar inflating vertically across the screen while Anti-block scans strategies.",
+                  "Switched the bottom selector bar accent progress fill from a MATCH_PARENT child view to a zero-layout ViewOverlay drawable on mobile_bottom_nav_capsule so the pill never resizes or shifts, staying crisp and translucent behind your icons in your active theme accent color."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -262,7 +261,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.15' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -292,28 +291,20 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Bottom-Bar Accent Progress Fill, Background Keepalive & Saved Network Auto-Rescan
-          - **Non-blocking bottom selector bar progress fill (\`AntiBlockStatusBanner\`):**
-            - Replaced the blocking loading popup with a smooth left-to-right **progress bar filling the entire bottom navigation bar** (\`mobile_bottom_nav_capsule\`) behind the icons & labels.
-            - Automatically matches your **active theme accent color** (green on **Tubr** default, Gold, Sunset, Ocean, etc.) with a subtle full-bar glow and crisp bottom progress line.
-            - Zero screen dimming and zero touch blocking — keep browsing or leave Settings while it scans.
-          - **Works in the background while Tubr is closed (\`AntiBlockKeepaliveService\`):**
-            - Dedicated \`specialUse\` foreground service (\`stopWithTask="false"\`, \`START_STICKY\`, low-priority silent notification) keeps Anti-block's local proxy, active strategy scans, and network monitor alive even when you close or swipe Tubr away.
-            - Scans always finish and save on \`Application\` context instead of cancelling when Settings closes.
-          - **Saved Wi-Fi & automatic background rescan on network/provider change (\`AntiBlockNetworkMonitor\`):**
-            - Fingerprints your last connected **Wi-Fi** (SSID when available + router gateway, DHCP server, DNS) and **mobile carrier** (MCC/MNC + operator name) plus VPN state.
-            - Stays locked on your current winning technique while on the same network (including tower handoffs on the same carrier).
-            - Whenever you switch **mobile data ↔ Wi-Fi**, **Wi-Fi A ↔ Wi-Fi B**, **carrier**, or **VPN**, Tubr immediately pre-applies any remembered winning strategy for that network (up to 20 saved networks) and **rescans all 5 strategies in the background** without turning Anti-block off during transient dead zones.
-          - **Everything from \`v1.0.13\` preserved:** Top 5 real-world MegaFon Russia winners (\`step_split_wide\` default at 410 KB/s / 277 ms), Shorts speed & Home Shorts card fixes, 9 themes, Red **T** logos, 14-language UI & Settings i18n (including new background/network-switch strings in all 15 packs), and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### Hotfix in **Tubr \`$VER\`** — Fixed Inflated Bottom Navigation Bar Progress Fill
+          - **Fixed the giant full-screen green pill from \`v1.0.14\`:** adding a \`MATCH_PARENT\` child view into the \`wrap_content\` bottom navigation capsule (\`mobile_bottom_nav_capsule\`) caused Android's \`FrameLayout\` measure pass to expand the bar across the whole screen.
+          - **Zero-layout \`ViewOverlay\` progress drawable:** \`AntiBlockStatusBanner\` now draws directly on \`capsule.getOverlay()\` with zero child views added — the bottom navigation bar stays at its exact normal pill height while filling smoothly left-to-right in your **active theme accent color** (green on Tubr default, Gold/Sunset/Ocean/etc. on other themes) with a crisp \`3dp\` bottom edge line.
+          - **Added live emulator height guard:** \`emulator_e2e.py\` now asserts \`mobile_bottom_nav_capsule\` height stays compact (\`<= 320px\`) on every tick while Anti-block scans.
+          - **Everything else from \`v1.0.14\` preserved:** background keepalive (\`AntiBlockKeepaliveService\`), saved Wi-Fi / per-network auto-rescan (up to 20 networks), Top 5 MegaFon winners (\`step_split_wide\` default at 410 KB/s / 277 ms), Shorts fixes, 9 themes, Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **16** unit & host \`libciadpi.so\` tests (incl. new \`testNetworkMonitorPolicy\` for Wi-Fi SSID/gateway/DHCP, carrier handoffs, VPN toggle, and capped per-network strategy memory) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - All **16** unit & host \`libciadpi.so\` tests + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
           - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.13\` → \`$VER\`, non-blocking Anti-block toggle ON, \`AntiBlockKeepaliveService\` verified running when ON and stopped when OFF, real video launch with zero crashes, English + Russian Settings verification.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.14\` → \`$VER\`, **compact bottom nav height verified on every scan tick**, \`AntiBlockKeepaliveService\` start/stop verified, real video launch zero crashes, English + Russian Settings verified.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
