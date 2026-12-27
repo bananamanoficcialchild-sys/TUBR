@@ -870,7 +870,7 @@ def hook_shorts_speed(unpacked):
     with open(shorts_path, "r", encoding="utf-8") as f:
         shorts_text = f.read()
     extra_methods = ""
-    if "tubrRecoverActiveShort(" not in shorts_text:
+    if ".method public tubrRecoverActiveShort(" not in shorts_text:
         extra_methods += (
             "\n\n.method public tubrRecoverActiveShort(Ljava/lang/String;Ljava/lang/Throwable;)V\n"
             "    .locals 5\n"
@@ -968,7 +968,7 @@ def hook_shorts_speed(unpacked):
             "    return-void\n"
             ".end method\n"
         )
-    if "tubrMaybePreloadNextShort(" not in shorts_text:
+    if ".method public tubrMaybePreloadNextShort(" not in shorts_text:
         extra_methods += (
             "\n\n.method public tubrMaybePreloadNextShort(Ljava/lang/String;)V\n"
             "    .locals 4\n"
