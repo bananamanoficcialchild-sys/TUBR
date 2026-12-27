@@ -863,6 +863,18 @@ public final class AntiBlockSelfTest {
         } finally {
             f.setBoolean(null, prev);
         }
+        // Bounded one-shot retry helpers
+        com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
+        assertTrue("null videoId never retried", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortPlayback(null));
+        assertTrue("empty videoId never retried", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortPlayback(""));
+        assertTrue("first retry allowed for short A", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortPlayback("shortA"));
+        assertTrue("immediate duplicate blocked for short A", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortPlayback("shortA"));
+        assertTrue("retry allowed for different short B", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortPlayback("shortB"));
+        assertTrue("immediate duplicate blocked for short B", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortPlayback("shortB"));
+
+        assertTrue("first feed retry allowed", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        assertTrue("immediate duplicate feed retry blocked", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
         pass("testShortsHelper");
     }
 

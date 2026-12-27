@@ -31,11 +31,13 @@ import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Non-blocking animated progress fill rendered via {@link ViewOverlay} on Tubr's bottom selector
- * bar capsule ({@code R.id.mobile_bottom_nav_capsule}) using the active theme accent color.
+ * Non-blocking animated progress fill rendered as the background of Tubr's bottom selector bar
+ * ({@code R.id.mobile_bottom_nav}) using the active theme accent color.
  *
- * <p>Uses {@code ViewOverlay} rather than adding a child {@link View} so the capsule's
- * {@code wrap_content} measure/layout dimensions can NEVER inflate or shift.
+ * <p>Attaching via {@link View#setBackground(Drawable)} draws the fill <b>behind</b> the active-tab
+ * pill and the white tab icons/labels without adding any child {@link View}, so the capsule's
+ * {@code wrap_content} measure/layout dimensions can NEVER inflate or shift. Falls back to a slim
+ * 6dp {@link ViewOverlay} bar on {@code android.R.id.content} when no bottom nav bar is present.
  */
 public final class AntiBlockStatusBanner {
     private static final int FALLBACK_PRIMARY = 0xFFE00024;
@@ -55,11 +57,20 @@ public final class AntiBlockStatusBanner {
         final View target;
         final BottomBarProgressDrawable drawable;
         final View.OnLayoutChangeListener layoutListener;
+        final boolean usesBackground;
+        final Drawable previousBackground;
 
-        Attachment(View target, BottomBarProgressDrawable drawable, View.OnLayoutChangeListener layoutListener) {
+        Attachment(
+                View target,
+                BottomBarProgressDrawable drawable,
+                View.OnLayoutChangeListener layoutListener,
+                boolean usesBackground,
+                Drawable previousBackground) {
             this.target = target;
             this.drawable = drawable;
             this.layoutListener = layoutListener;
+            this.usesBackground = usesBackground;
+            this.previousBackground = previousBackground;
         }
     }
 
@@ -262,12 +273,12 @@ public final class AntiBlockStatusBanner {
         return Math.round(value * ctx.getResources().getDisplayMetrics().density);
     }
 
-    private static View findCapsule(Activity activity) {
+    private static View findBottomNavBar(Activity activity) {
         try {
-            int capsuleId = activity.getResources().getIdentifier(
-                    "mobile_bottom_nav_capsule", "id", activity.getPackageName());
-            if (capsuleId != 0) {
-                View v = activity.findViewById(capsuleId);
+            int navId = activity.getResources().getIdentifier(
+                    "mobile_bottom_nav", "id", activity.getPackageName());
+            if (navId != 0) {
+                View v = activity.findViewById(navId);
                 if (v != null) {
                     return v;
                 }
@@ -302,10 +313,19 @@ public final class AntiBlockStatusBanner {
                 return;
             }
             att.drawable.cancelAnims();
-            att.target.removeOnLayoutChangeListener(att.layoutListener);
-            ViewOverlay overlay = att.target.getOverlay();
-            if (overlay != null) {
-                overlay.remove(att.drawable);
+            if (att.usesBackground) {
+                if (att.target.getBackground() == att.drawable) {
+                    att.target.setBackground(att.previousBackground);
+                }
+                att.target.invalidate();
+            } else {
+                if (att.layoutListener != null) {
+                    att.target.removeOnLayoutChangeListener(att.layoutListener);
+                }
+                ViewOverlay overlay = att.target.getOverlay();
+                if (overlay != null) {
+                    overlay.remove(att.drawable);
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -317,9 +337,9 @@ public final class AntiBlockStatusBanner {
         }
         try {
             int[] colors = resolveAccentColors(activity);
-            View capsule = findCapsule(activity);
-            final boolean slimFallback = (capsule == null);
-            final View target = !slimFallback ? capsule : activity.findViewById(android.R.id.content);
+            View navBar = findBottomNavBar(activity);
+            final boolean slimFallback = (navBar == null);
+            final View target = !slimFallback ? navBar : activity.findViewById(android.R.id.content);
             if (!(target instanceof ViewGroup)) {
                 return;
             }
@@ -329,12 +349,39 @@ public final class AntiBlockStatusBanner {
                 existing.drawable.cancelFade();
                 existing.drawable.setMasterAlpha(255);
                 existing.drawable.setColors(colors[0], colors[1]);
-                syncBounds(target, existing.drawable, slimFallback);
-                existing.drawable.setProgress(progress, animate, 320L);
+                if (existing.usesBackground) {
+                    if (target.getBackground() != existing.drawable) {
+                        target.setBackground(existing.drawable);
+                    }
+                    if (target.getWidth() > 0 && target.getHeight() > 0) {
+                        existing.drawable.setBounds(0, 0, target.getWidth(), target.getHeight());
+                    }
+                    existing.drawable.setProgress(progress, animate, 320L);
+                    target.invalidate();
+                } else {
+                    syncBounds(target, existing.drawable, slimFallback);
+                    existing.drawable.setProgress(progress, animate, 320L);
+                }
                 return;
             }
             if (existing != null) {
                 detachFromActivity(activity);
+            }
+
+            final BottomBarProgressDrawable drawable = new BottomBarProgressDrawable(activity, slimFallback);
+            drawable.setColors(colors[0], colors[1]);
+            drawable.setMasterAlpha(255);
+            drawable.setProgress(progress, false, 0L);
+
+            if (!slimFallback) {
+                Drawable prevBg = target.getBackground();
+                target.setBackground(drawable);
+                if (target.getWidth() > 0 && target.getHeight() > 0) {
+                    drawable.setBounds(0, 0, target.getWidth(), target.getHeight());
+                }
+                target.invalidate();
+                sAttachments.put(activity, new Attachment(target, drawable, null, true, prevBg));
+                return;
             }
 
             ViewOverlay overlay = target.getOverlay();
@@ -342,15 +389,11 @@ public final class AntiBlockStatusBanner {
                 return;
             }
 
-            final BottomBarProgressDrawable drawable = new BottomBarProgressDrawable(activity, slimFallback);
-            drawable.setColors(colors[0], colors[1]);
-            drawable.setMasterAlpha(255);
-            drawable.setProgress(progress, false, 0L);
-            syncBounds(target, drawable, slimFallback);
+            syncBounds(target, drawable, true);
             overlay.add(drawable);
 
             View.OnLayoutChangeListener layoutListener = (v, left, top, right, bottom, oldL, oldT, oldR, oldB) -> {
-                syncBounds(v, drawable, slimFallback);
+                syncBounds(v, drawable, true);
                 drawable.invalidateSelf();
             };
             target.addOnLayoutChangeListener(layoutListener);
@@ -358,13 +401,13 @@ public final class AntiBlockStatusBanner {
             if (target.getWidth() <= 0 || target.getHeight() <= 0) {
                 target.post(() -> {
                     if (sVisible && sAttachments.get(activity) != null) {
-                        syncBounds(target, drawable, slimFallback);
+                        syncBounds(target, drawable, true);
                         drawable.invalidateSelf();
                     }
                 });
             }
 
-            sAttachments.put(activity, new Attachment(target, drawable, layoutListener));
+            sAttachments.put(activity, new Attachment(target, drawable, layoutListener, false, null));
         } catch (Throwable ignored) {
         }
     }
@@ -507,9 +550,9 @@ public final class AntiBlockStatusBanner {
             float fillW = w * mProgress;
             if (mProgress > 0.005f) {
                 float factor = mMasterAlpha / 255f;
-                int startA = Math.round((mSlimFallback ? 0xD8 : 0x66) * factor);
-                int endA = Math.round((mSlimFallback ? 0xFF : 0x8C) * factor);
-                int midA = Math.round((mSlimFallback ? 0x66 : 0x38) * factor);
+                int startA = Math.round((mSlimFallback ? 0xD8 : 0x7A) * factor);
+                int endA = Math.round((mSlimFallback ? 0xFF : 0xAA) * factor);
+                int midA = Math.round((mSlimFallback ? 0x66 : 0x44) * factor);
                 int edgeA = Math.round(0xF0 * factor);
                 int edgeMidA = Math.round(0x64 * factor);
                 float feather = Math.min(mFeatherPx, w * 0.18f);

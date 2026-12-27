@@ -83,4 +83,43 @@ public final class ShortsHelper {
     public static int shortsBufferMs(int stockMs, int antiBlockMs) {
         return AntiBlockHook.isEnabled() ? antiBlockMs : stockMs;
     }
+
+    private static final long RETRY_COOLDOWN_MS = 15_000L;
+    private static volatile String sLastRetriedShortId = null;
+    private static volatile long sLastShortRetryAtMs = 0L;
+    private static volatile long sLastFeedRetryAtMs = 0L;
+
+    /**
+     * Allows at most one automatic playback retry per Short within the cooldown window.
+     */
+    public static synchronized boolean shouldRetryShortPlayback(String videoId) {
+        if (videoId == null || videoId.isEmpty()) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (videoId.equals(sLastRetriedShortId) && (now - sLastShortRetryAtMs) < RETRY_COOLDOWN_MS) {
+            return false;
+        }
+        sLastRetriedShortId = videoId;
+        sLastShortRetryAtMs = now;
+        return true;
+    }
+
+    /**
+     * Allows at most one automatic Shorts feed reload within the cooldown window.
+     */
+    public static synchronized boolean shouldRetryShortsFeed() {
+        long now = System.currentTimeMillis();
+        if ((now - sLastFeedRetryAtMs) < RETRY_COOLDOWN_MS) {
+            return false;
+        }
+        sLastFeedRetryAtMs = now;
+        return true;
+    }
+
+    public static synchronized void resetRetryStateForTest() {
+        sLastRetriedShortId = null;
+        sLastShortRetryAtMs = 0L;
+        sLastFeedRetryAtMs = 0L;
+    }
 }

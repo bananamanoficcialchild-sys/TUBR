@@ -291,9 +291,34 @@ def main():
         assert pid_vid, "App crashed immediately after launching a video with Anti-block ON!"
         check_logcat_clean(pkg, "video launch with anti-block ON")
         print(f"[OK] Video launch survived cleanly with Anti-block ON (pid={pid_vid})!")
+
+        print("[6c/8] Opening Shorts tab with Anti-block ON to verify Shorts loads without crashing or error...")
+        browse_act = f"{pkg}/com.newtube.mobile.ui.browse.MobileBrowseActivity"
+        adb("shell", "am", "start", "-W", "-n", browse_act)
+        time.sleep(3.0)
+        check_logcat_clean(pkg, "home before shorts")
+        ui_home = dump_ui()
+        assert_bottom_nav_compact(ui_home, "home before shorts")
+        shorts_tab = find_node_by_text(ui_home, "Shorts")
+        assert shorts_tab is not None, f"Could not find 'Shorts' bottom nav tab! Visible texts: {find_all_texts(ui_home)[:30]}"
+        sx, sy = parse_bounds(shorts_tab.attrib.get("bounds"))
+        adb("shell", "input", "tap", str(sx), str(sy))
+        shorts_texts = []
+        for sec in range(1, 13):
+            time.sleep(1.0)
+            pid_shorts = adb("shell", "pidof", pkg, check=False).stdout.strip()
+            assert pid_shorts, f"App crashed on Shorts tab at +{sec}s with Anti-block ON!"
+            check_logcat_clean(pkg, f"shorts tab +{sec}s")
+            ui_shorts = dump_ui()
+            assert_bottom_nav_compact(ui_shorts, f"shorts tab +{sec}s")
+            shorts_texts = find_all_texts(ui_shorts)
+            bad_shorts = [t for t in shorts_texts if "failed to load" in t.lower() or "couldn't load" in t.lower()]
+            assert not bad_shorts, f"Shorts failed to load (+{sec}s): {bad_shorts} (all visible: {shorts_texts[:25]})"
+        print(f"[OK] Shorts tab loaded cleanly with Anti-block ON (sample texts={shorts_texts[:15]})!")
+
         adb("shell", "am", "start", "-W", "-n", settings_act)
         time.sleep(2.5)
-        check_logcat_clean(pkg, "reopen settings after video")
+        check_logcat_clean(pkg, "reopen settings after video and shorts")
 
         print("[7/7] Toggling Anti-block back OFF and verifying persistence...")
         root2, ab_node2 = find_with_scroll("Anti-block", max_scrolls=2)
