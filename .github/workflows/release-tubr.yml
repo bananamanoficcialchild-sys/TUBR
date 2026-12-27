@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.17'
+        default: 'v1.0.18'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.17' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.18' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.17' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.18' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.17' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.18' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,8 +237,8 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Moved the bottom selector bar progress fill behind the active-tab pill and white Home/Shorts/Subs/You icons and labels using navBar.setBackground(drawable) (zero height inflation, real runtime theme accent color, and softly diffused ~26dp leading edge).",
-                  "Fixed Shorts refusing to load: added SABR playback support in ShortsFeedController.buildMediaSource, skipped wasted getShortsTV() and 8 serial reel_item_watch detail requests under Anti-block, and added bounded one-shot auto-retry on Shorts playback/feed errors."
+                  "Launch intro mini T's now face directly outward away from the center T along straight radial rays (UP = 0°, RIGHT = 90°, DOWN = 180°, LEFT = 270°, plus diagonals).",
+                  "Replaced staggered ring circles with collinear dyadic rays (16 → 32 → 64 → 128 → 256) and tighter 28dp radial / 27dp arc spacing so every corner and gap across phones and tablets is cleanly covered."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -261,7 +261,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.17' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.18' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -291,23 +291,19 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Bottom Bar Fill Behind Icons & Shorts Loading Fix
-          - **Bottom selector bar fill behind icons:** moved the animated progress fill from \`ViewOverlay\` (which drew on top of the bar) to \`R.id.mobile_bottom_nav\`'s background (\`setBackground\`), so the **Home / Shorts / Subs / You** icons and labels stay crisp white in front while keeping zero height inflation, your real runtime theme accent color (Classic Tubr = red), and the softly diffused ~\`26dp\` leading edge.
-          - **Fixed Shorts refusing to load:**
-            - Added **SABR VOD playback support** in \`ShortsFeedController.buildMediaSource\` (matching regular video playback) so SABR-only Shorts no longer stall with a null \`MediaSource\`.
-            - Eliminated the **11-request serial waterfall** when opening Shorts with Anti-block ON by skipping the wasted \`getShortsTV()\` round-trip and the 8 per-item \`reel_item_watch\` detail POSTs in \`BrowseService2.continueShortsWeb\` (metadata still loads lazily per active Short via \`fetchMetadataIfNeeded\`).
-            - Added **bounded one-shot auto-retry** (15s cooldown) on Shorts playback errors (\`ShortsFeedController$1.onPlayerError\`) and initial feed load failures.
-          - **Everything from \`v1.0.16\` preserved:** real runtime \`AccentTheme\` color + diffused edge, background keepalive (\`AntiBlockKeepaliveService\`), saved Wi-Fi / per-network auto-rescan (up to 20 networks), Top 5 MegaFon winners (\`step_split_wide\` default), 9 themes, Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### What's New in **Tubr \`$VER\`** — Outward-Facing Radial **T** Rays on Launch
+          - **Every mini T now faces outward away from the center:** fixed the +90° orientation offset so every **T** aligns straight along its ray from the middle (**UP** = 0° upright, **RIGHT** = 90°, **DOWN** = 180° upside-down, **LEFT** = 270°, plus all diagonals).
+          - **Straight radial rays covering every tiny gap:** replaced the staggered concentric ring phase with collinear dyadic rays (\`16 → 32 → 64 → 128 → 256\`) and tighter \`28dp\` radial / \`27dp\` tangential spacing (\`15.5dp\` mini **T**s) so rays spread evenly out to every edge and corner across phones and tablets.
+          - **Everything from \`v1.0.17\` preserved:** bottom bar progress fill behind crisp white icons (real runtime \`AccentTheme\` color + softly diffused ~\`26dp\` leading edge), Shorts loading fix (SABR + lean feed + one-shot auto-retry), background keepalive (\`AntiBlockKeepaliveService\`), saved Wi-Fi / per-network auto-rescan (up to 20 networks), Top 5 MegaFon winners (\`step_split_wide\` default), 9 themes, Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - Bytecode \`javap -c\` verified real \`getfield\` reads on \`AccentTheme$Palette.accentPrimary\` & \`accentBright\` (zero inlined green literals).
-          - All **16** unit & host \`libciadpi.so\` tests (including new Shorts retry tests) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - All **17** unit & host \`libciadpi.so\` tests (including new \`testLaunchLogoRays\` outward angle & dyadic doubling tests) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
           - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.16\` → \`$VER\`, compact bottom-nav height guard on every scan tick, \`AntiBlockKeepaliveService\` start/stop verified, real video launch zero crashes, **live Shorts tab load test with Anti-block ON**, English + Russian Settings verified.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.17\` → \`$VER\`, compact bottom-nav height guard on every scan tick, \`AntiBlockKeepaliveService\` start/stop verified, real video launch zero crashes, live Shorts tab load test with Anti-block ON, English + Russian Settings verified.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

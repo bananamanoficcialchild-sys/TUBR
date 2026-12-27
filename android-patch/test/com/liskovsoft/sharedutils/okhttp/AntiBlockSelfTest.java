@@ -956,6 +956,42 @@ public final class AntiBlockSelfTest {
         pass("testNetworkMonitorPolicy");
     }
 
+    private static void assertClose(String msg, float expected, float actual, float eps) {
+        if (Math.abs(expected - actual) > eps) {
+            throw new AssertionError("FAIL: " + msg + " expected=" + expected + " actual=" + actual);
+        }
+    }
+
+    private static void testLaunchLogoRays() {
+        // Cardinal & diagonal outward-facing rotations (crossbar at top -> faces away from center)
+        assertClose("straight UP -> 0 deg (upright T)", 0.0f,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.outwardRotationDeg(-Math.PI / 2.0), 0.01f);
+        assertClose("straight RIGHT -> 90 deg", 90.0f,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.outwardRotationDeg(0.0), 0.01f);
+        assertClose("straight DOWN -> 180 deg", 180.0f,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.outwardRotationDeg(Math.PI / 2.0), 0.01f);
+        assertClose("straight LEFT -> 270 deg", 270.0f,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.outwardRotationDeg(Math.PI), 0.01f);
+        assertClose("top-right diagonal -> 45 deg", 45.0f,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.outwardRotationDeg(-Math.PI / 4.0), 0.01f);
+        assertClose("negative angle wraps cleanly", 270.0f,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.outwardRotationDeg(-Math.PI), 0.01f);
+
+        // Dyadic ray doubling: power-of-two multiples of 16 so rays stay strictly collinear
+        float arc = 27.0f;
+        assertEquals("r=70dp -> 16 rays", 16,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.computeRayCount(70.0f, arc));
+        assertEquals("r=150dp -> 32 rays", 32,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.computeRayCount(150.0f, arc));
+        assertEquals("r=300dp -> 64 rays", 64,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.computeRayCount(300.0f, arc));
+        assertEquals("r=600dp -> 128 rays", 128,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.computeRayCount(600.0f, arc));
+        assertEquals("r=2000dp -> capped at 256 rays", 256,
+                com.newtube.mobile.ui.common.TubrLaunchLogoHelper.computeRayCount(2000.0f, arc));
+        pass("testLaunchLogoRays");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -974,6 +1010,7 @@ public final class AntiBlockSelfTest {
         testSettingsTranslator();
         testShortsHelper();
         testNetworkMonitorPolicy();
+        testLaunchLogoRays();
         System.out.println("ALL " + passed + " TESTS PASSED.");
     }
 }

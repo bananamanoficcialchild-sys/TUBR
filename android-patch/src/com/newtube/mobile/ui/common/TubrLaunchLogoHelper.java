@@ -8,7 +8,8 @@ import android.graphics.Shader;
 
 /**
  * Draws the minimalist TUBR "T" monogram inside LiquidGlassLaunchOverlay in place of
- * the legacy YouTube play-button pill emblem and concentric mini-pill wave.
+ * the legacy YouTube play-button pill emblem and renders outward-facing radial T rays
+ * spreading cleanly from the center across the full screen.
  */
 public final class TubrLaunchLogoHelper {
     private static final int RED_T = 0xFFFF0000;
@@ -125,6 +126,40 @@ public final class TubrLaunchLogoHelper {
         canvas.drawPath(path, paint);
     }
 
+    /**
+     * Converts a ray angle in radians (standard Canvas coordinates: 0 = +X right,
+     * +pi/2 = +Y down, -pi/2 = -Y up) into the clockwise rotation in degrees needed
+     * so an upright "T" (crossbar at top / -Y) faces directly away from the center.
+     *
+     * <p>UP (-pi/2) -> 0 deg, RIGHT (0) -> 90 deg, DOWN (+pi/2) -> 180 deg, LEFT (pi) -> 270 deg.
+     */
+    public static float outwardRotationDeg(double angleRad) {
+        float deg = ((float) Math.toDegrees(angleRad)) + 90.0f;
+        deg = deg % 360.0f;
+        if (deg < 0.0f) {
+            deg += 360.0f;
+        }
+        return deg == 360.0f ? 0.0f : deg;
+    }
+
+    /**
+     * Computes a dyadic (power-of-two multiple of 16) ray count for the given radius so
+     * straight cardinal/diagonal rays stay perfectly collinear while new bisector rays
+     * fill expanding gaps cleanly out to corners and tablet edges.
+     */
+    public static int computeRayCount(float ringRadius, float targetArcStep) {
+        int count = 16;
+        if (ringRadius <= 0.0f || targetArcStep <= 0.0f) {
+            return count;
+        }
+        double circumference = ((double) ringRadius) * 6.283185307179586d;
+        double splitThreshold = ((double) targetArcStep) * 2.0d;
+        while ((circumference / ((double) count)) > splitThreshold && count < 256) {
+            count <<= 1;
+        }
+        return count;
+    }
+
     public static int drawTinyTWave(
             Canvas canvas,
             int viewW,
@@ -143,10 +178,10 @@ public final class TubrLaunchLogoHelper {
             Paint paint,
             Path path) {
         float spacingScale = rayScale < 0.85f ? 1.22f : 1.0f;
-        float ringStep = density * 36.0f * spacingScale;
-        float arcStep = density * 40.0f * spacingScale;
-        float miniBaseSize = density * 16.5f;
-        float exclR = Math.max(heroW, heroH) * 0.84f;
+        float radialStep = density * 28.0f * spacingScale;
+        float targetArcStep = density * 27.0f * spacingScale;
+        float miniBaseSize = density * 15.5f;
+        float exclR = Math.max(heroW, heroH) * 0.78f;
         float maxScreenRadius = (float) Math.hypot(Math.max(cx, viewW - cx), Math.max(cy, viewH - cy));
         float crestBand = density * 78.0f;
         float invTwoCrest2 = 1.0f / ((2.0f * crestBand) * crestBand);
@@ -162,8 +197,8 @@ public final class TubrLaunchLogoHelper {
         paint.setShader(null);
         paint.setColor(flatColor);
 
+        final double startAngle = -1.5707963267948966d; // -pi/2: k=0 straight UP, then clockwise
         int drawn = 0;
-        int ringIndex = 0;
         float ringR = exclR;
         while (ringR <= maxDrawDist) {
             float delta = ringR - waveRadius;
@@ -176,15 +211,14 @@ public final class TubrLaunchLogoHelper {
                 float miniSize = miniBaseSize * cellScale;
                 buildMinimalTPath(path, 0.0f, 0.0f, miniSize);
                 paint.setAlpha(Math.round(intensity * 255.0f));
-                int count = Math.max(8, Math.round((float) ((((double) ringR) * 6.283185307179586d) / ((double) arcStep))));
+                int count = computeRayCount(ringR, targetArcStep);
                 double angleStep = 6.283185307179586d / ((double) count);
-                double ringPhase = (ringIndex & 1) != 0 ? 0.5d * angleStep : 0.0d;
                 for (int k = 0; k < count; k++) {
-                    double angleRad = (((double) k) * angleStep) + ringPhase;
+                    double angleRad = startAngle + (((double) k) * angleStep);
                     float gx = cx + (((float) Math.cos(angleRad)) * ringR);
                     float gy = cy + (((float) Math.sin(angleRad)) * ringR);
                     if (gx >= (-miniSize) && gx <= viewW + miniSize && gy >= (-miniSize) && gy <= viewH + miniSize) {
-                        float angleDeg = (float) Math.toDegrees(angleRad);
+                        float angleDeg = outwardRotationDeg(angleRad);
                         canvas.save();
                         canvas.translate(gx, gy);
                         canvas.rotate(angleDeg);
@@ -194,8 +228,7 @@ public final class TubrLaunchLogoHelper {
                     }
                 }
             }
-            ringR += ringStep;
-            ringIndex++;
+            ringR += radialStep;
         }
         return drawn;
     }
