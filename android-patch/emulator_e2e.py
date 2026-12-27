@@ -48,13 +48,21 @@ def check_logcat_clean(pkg, stage):
 
 
 def dump_ui():
-    adb("shell", "rm", "-f", "/sdcard/window_dump.xml", check=False)
-    res = adb("shell", "uiautomator", "dump", "/sdcard/window_dump.xml", check=False)
-    if res.returncode != 0:
-        time.sleep(1.0)
-        adb("shell", "uiautomator", "dump", "/sdcard/window_dump.xml")
-    xml_text = adb("shell", "cat", "/sdcard/window_dump.xml").stdout
-    return ET.fromstring(xml_text)
+    last_err = None
+    for attempt in range(3):
+        adb("shell", "rm", "-f", "/sdcard/window_dump.xml", check=False)
+        adb("shell", "uiautomator", "dump", "/sdcard/window_dump.xml", check=False)
+        cat_res = adb("shell", "cat", "/sdcard/window_dump.xml", check=False)
+        xml_text = (cat_res.stdout or "").strip()
+        if cat_res.returncode == 0 and xml_text.startswith("<"):
+            try:
+                return ET.fromstring(xml_text)
+            except ET.ParseError as e:
+                last_err = e
+        else:
+            last_err = RuntimeError(f"window_dump.xml unavailable (rc={cat_res.returncode}, stderr={cat_res.stderr!r})")
+        time.sleep(0.8)
+    raise RuntimeError(f"dump_ui failed after 3 attempts: {last_err}")
 
 
 def parse_bounds(bounds_str):
