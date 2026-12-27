@@ -210,13 +210,31 @@ def main():
     settings_descs = [n.attrib.get("content-desc", "").strip() for n in root_top.iter("node") if n.attrib.get("content-desc", "").strip()]
     bad_settings = [t for t in (settings_texts + settings_descs) if re.search(r"new\s*tube", t, re.I)]
     assert not bad_settings, f"Found leftover NewTube branding on Settings screen: {bad_settings}"
-    assert any("tubr" in t.lower() for t in settings_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {settings_texts[:30]}"
     ab_node = find_node_by_text(root_top, "Anti-block")
     assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {settings_texts[:30]}"
     strat_node = find_node_by_text(root_top, "Bypass strategy")
     assert strat_node is not None, f"Expected 'Bypass strategy' row right below Anti-block! Visible: {settings_texts[:30]}"
+    bench_node = find_node_by_text(root_top, "Benchmark all strategies")
+    assert bench_node is not None, f"Expected 'Benchmark all strategies' row right below Bypass strategy! Visible: {settings_texts[:30]}"
+    if not any("tubr" in t.lower() for t in settings_texts):
+        # Temporary benchmark row pushes Appearance ('System · Tubr · Liquid Glass') just below the initial fold.
+        scroll_down()
+        scrolled_root = dump_ui()
+        scrolled_texts = find_all_texts(scrolled_root)
+        bad_scrolled = [t for t in scrolled_texts if re.search(r"new\s*tube", t, re.I)]
+        assert not bad_scrolled, f"Found leftover NewTube branding after scrolling Settings: {bad_scrolled}"
+        assert any("tubr" in t.lower() for t in scrolled_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {(settings_texts + scrolled_texts)[:40]}"
+        # Scroll back up so Step [6/7] taps Anti-block cleanly.
+        size_out = adb("shell", "wm", "size").stdout
+        m = re.search(r"(\d+)x(\d+)", size_out)
+        w, h = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
+        adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.25)), str(w // 2), str(int(h * 0.78)), "400")
+        time.sleep(1.0)
+        root_top = dump_ui()
+        ab_node = find_node_by_text(root_top, "Anti-block")
+        assert ab_node is not None, "Expected 'Anti-block' after scrolling back up!"
     root = root_top
-    print("[OK] Found 'Anti-block', 'Bypass strategy' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
+    print("[OK] Found 'Anti-block', 'Bypass strategy', 'Benchmark all strategies' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
 
     print("[6/7] Testing live Anti-block toggle...")
     before = find_switch_checked_for_row(root, "Anti-block")
@@ -337,6 +355,9 @@ def main():
     assert any("Стратегия обхода" in t for t in ru_texts), (
         f"Expected Russian 'Стратегия обхода' row on Settings screen! Got: {ru_texts[:30]}"
     )
+    assert any("Бенчмарк всех стратегий" in t for t in ru_texts), (
+        f"Expected Russian 'Бенчмарк всех стратегий' row on Settings screen! Got: {ru_texts[:30]}"
+    )
     forbidden_en = [
         "Connection & bypass",
         "Look & feel",
@@ -348,6 +369,7 @@ def main():
         "Nerd stuff",
         "Anti-block",
         "Bypass strategy",
+        "Benchmark all strategies (export file)",
     ]
     leftovers = [t for t in ru_texts if t in forbidden_en]
     assert not leftovers, f"Found untranslated English labels in Russian Settings: {leftovers}. All visible: {ru_texts[:30]}"
