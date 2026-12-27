@@ -873,7 +873,10 @@ public final class AntiBlockSelfTest {
         assertTrue("immediate duplicate blocked for short B", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortPlayback("shortB"));
 
         assertTrue("first feed retry allowed", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
-        assertTrue("immediate duplicate feed retry blocked", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        assertTrue("second feed retry allowed", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        assertTrue("third feed retry blocked", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        com.newtube.mobile.ui.common.ShortsHelper.clearShortsFeedRetry();
+        assertTrue("feed retry allowed after clear", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
         com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
         pass("testShortsHelper");
     }
@@ -992,6 +995,59 @@ public final class AntiBlockSelfTest {
         pass("testLaunchLogoRays");
     }
 
+    private static void testShortsRecoveryHelpers() {
+        // isHttpForbidden
+        assertTrue("null not forbidden", !com.newtube.mobile.ui.common.ShortsHelper.isHttpForbidden(null));
+        assertTrue("timeout not forbidden", !com.newtube.mobile.ui.common.ShortsHelper.isHttpForbidden(new java.net.SocketTimeoutException("Read timed out")));
+        assertTrue("403 msg forbidden", com.newtube.mobile.ui.common.ShortsHelper.isHttpForbidden(new RuntimeException("Response code: 403")));
+        assertTrue("410 msg forbidden", com.newtube.mobile.ui.common.ShortsHelper.isHttpForbidden(new RuntimeException("HTTP 410 Gone")));
+        assertTrue("nested Forbidden cause", com.newtube.mobile.ui.common.ShortsHelper.isHttpForbidden(
+                new RuntimeException("outer", new IllegalStateException("Access Forbidden"))));
+        // Self-referencing cause chain should terminate cleanly
+        RuntimeException cyclic = new RuntimeException("benign") {
+            @Override
+            public synchronized Throwable getCause() {
+                return this;
+            }
+        };
+        assertTrue("cyclic benign not forbidden", !com.newtube.mobile.ui.common.ShortsHelper.isHttpForbidden(cyclic));
+
+        // nextShortRetryAction (1 -> 2 -> 0, reset on video change and clearShortRetry)
+        com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
+        assertEquals("null video -> 0", 0, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction(null, null));
+        assertEquals("empty video -> 0", 0, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction("", null));
+        assertEquals("vid1 attempt 1 -> 1", 1, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction("vid1", null));
+        assertEquals("vid1 attempt 2 -> 2", 2, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction("vid1", null));
+        assertEquals("vid1 attempt 3 -> 0", 0, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction("vid1", null));
+        assertEquals("vid2 resets -> 1", 1, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction("vid2", null));
+        com.newtube.mobile.ui.common.ShortsHelper.clearShortRetry("vid2");
+        assertEquals("vid2 after clear -> 1", 1, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction("vid2", null));
+        assertEquals("vid2 second -> 2", 2, com.newtube.mobile.ui.common.ShortsHelper.nextShortRetryAction("vid2", null));
+
+        // shouldRetryShortsFeed + clearShortsFeedRetry
+        com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
+        assertTrue("feed retry 1", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        assertTrue("feed retry 2", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        assertTrue("feed retry 3 blocked", !com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        com.newtube.mobile.ui.common.ShortsHelper.clearShortsFeedRetry();
+        assertTrue("feed retry after clear", com.newtube.mobile.ui.common.ShortsHelper.shouldRetryShortsFeed());
+        com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
+
+        // hasNonEmptyItems
+        assertTrue("null list empty", !com.newtube.mobile.ui.common.ShortsHelper.hasNonEmptyItems(null));
+        assertTrue("empty list empty", !com.newtube.mobile.ui.common.ShortsHelper.hasNonEmptyItems(java.util.Collections.emptyList()));
+        assertTrue("singleton list non-empty", com.newtube.mobile.ui.common.ShortsHelper.hasNonEmptyItems(java.util.Collections.singletonList("x")));
+
+        // Safe logging helpers must never throw on host JVM
+        com.newtube.mobile.ui.common.ShortsHelper.logFeed("append", 5, "ok");
+        com.newtube.mobile.ui.common.ShortsHelper.logFormatInfo("abc", true, false, false, true);
+        com.newtube.mobile.ui.common.ShortsHelper.logSourceBuilt("abc", "dash");
+        com.newtube.mobile.ui.common.ShortsHelper.logPlaybackState("abc", 3);
+        com.newtube.mobile.ui.common.ShortsHelper.logError("player_error", "abc", new RuntimeException("boom"));
+        com.newtube.mobile.ui.common.ShortsHelper.logError("null_source", "abc", null);
+        pass("testShortsRecoveryHelpers");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -1009,6 +1065,7 @@ public final class AntiBlockSelfTest {
         testAutoSuggestDecisionAndParsing();
         testSettingsTranslator();
         testShortsHelper();
+        testShortsRecoveryHelpers();
         testNetworkMonitorPolicy();
         testLaunchLogoRays();
         System.out.println("ALL " + passed + " TESTS PASSED.");

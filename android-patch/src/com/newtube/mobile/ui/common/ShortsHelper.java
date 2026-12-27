@@ -85,12 +85,81 @@ public final class ShortsHelper {
     }
 
     private static final long RETRY_COOLDOWN_MS = 15_000L;
+    private static final long RETRY_WINDOW_MS = 20_000L;
+    private static final int MAX_SHORT_RETRIES = 2;
+    private static final int MAX_FEED_RETRIES = 2;
+
     private static volatile String sLastRetriedShortId = null;
     private static volatile long sLastShortRetryAtMs = 0L;
+    private static volatile int sRetryShortCount = 0;
+
     private static volatile long sLastFeedRetryAtMs = 0L;
+    private static volatile int sFeedRetryCount = 0;
+
+    /**
+     * Walks the causal chain (up to depth 8) looking for HTTP 403/410 or Forbidden markers.
+     */
+    public static boolean isHttpForbidden(Throwable t) {
+        Throwable cur = t;
+        for (int depth = 0; cur != null && depth < 8; depth++) {
+            String cls = cur.getClass().getName();
+            if (cls != null) {
+                String lowerCls = cls.toLowerCase(Locale.ROOT);
+                if (lowerCls.contains("403") || lowerCls.contains("410") || lowerCls.contains("forbidden")) {
+                    return true;
+                }
+            }
+            String msg = cur.getMessage();
+            if (msg != null) {
+                String lowerMsg = msg.toLowerCase(Locale.ROOT);
+                if (lowerMsg.contains("403") || lowerMsg.contains("410") || lowerMsg.contains("forbidden")) {
+                    return true;
+                }
+            }
+            Throwable next = cur.getCause();
+            if (next == cur) {
+                break;
+            }
+            cur = next;
+        }
+        return false;
+    }
+
+    /**
+     * Returns the next recovery action for a failed Short within a 20s window:
+     *   1 -> evict format cache + mark route forbidden (if 403/410) or evict pooled connections + fresh load
+     *   2 -> evict format cache + switchNextFormat() + evict pooled connections + fresh load
+     *   0 -> retries exhausted, give up and hide buffering spinner
+     */
+    public static synchronized int nextShortRetryAction(String videoId, Throwable err) {
+        if (videoId == null || videoId.isEmpty()) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        if (!videoId.equals(sLastRetriedShortId) || (now - sLastShortRetryAtMs) >= RETRY_WINDOW_MS) {
+            sLastRetriedShortId = videoId;
+            sRetryShortCount = 0;
+        }
+        sLastShortRetryAtMs = now;
+        if (sRetryShortCount >= MAX_SHORT_RETRIES) {
+            return 0;
+        }
+        sRetryShortCount++;
+        return sRetryShortCount;
+    }
+
+    /**
+     * Resets the retry counter for the given Short (e.g., when ExoPlayer reaches STATE_READY).
+     */
+    public static synchronized void clearShortRetry(String videoId) {
+        if (videoId != null && videoId.equals(sLastRetriedShortId)) {
+            sRetryShortCount = 0;
+        }
+    }
 
     /**
      * Allows at most one automatic playback retry per Short within the cooldown window.
+     * Kept for backwards compatibility.
      */
     public static synchronized boolean shouldRetryShortPlayback(String videoId) {
         if (videoId == null || videoId.isEmpty()) {
@@ -106,20 +175,69 @@ public final class ShortsHelper {
     }
 
     /**
-     * Allows at most one automatic Shorts feed reload within the cooldown window.
+     * Allows up to 2 automatic Shorts feed reloads within a 20s window.
      */
     public static synchronized boolean shouldRetryShortsFeed() {
         long now = System.currentTimeMillis();
-        if ((now - sLastFeedRetryAtMs) < RETRY_COOLDOWN_MS) {
+        if ((now - sLastFeedRetryAtMs) >= RETRY_WINDOW_MS) {
+            sFeedRetryCount = 0;
+        }
+        if (sFeedRetryCount >= MAX_FEED_RETRIES) {
             return false;
         }
+        sFeedRetryCount++;
         sLastFeedRetryAtMs = now;
         return true;
+    }
+
+    /**
+     * Resets the Shorts feed retry counter once items are successfully appended.
+     */
+    public static synchronized void clearShortsFeedRetry() {
+        sFeedRetryCount = 0;
+    }
+
+    /**
+     * Returns true if the given list is non-null and contains at least one element.
+     */
+    public static boolean hasNonEmptyItems(java.util.List<?> items) {
+        return items != null && !items.isEmpty();
+    }
+
+    private static void safeLog(String msg) {
+        try {
+            android.util.Log.d("TubrShorts", msg);
+        } catch (Throwable ignored) {
+            // Host JVM tests have no android.util.Log implementation.
+        }
+    }
+
+    public static void logFeed(String stage, int count, String detail) {
+        safeLog("feed " + stage + " count=" + count + (detail != null ? " detail=" + detail : ""));
+    }
+
+    public static void logFormatInfo(String videoId, boolean dash, boolean sabr, boolean hls, boolean url) {
+        safeLog("format video=" + videoId + " dash=" + dash + " sabr=" + sabr + " hls=" + hls + " url=" + url);
+    }
+
+    public static void logSourceBuilt(String videoId, String kind) {
+        safeLog("source video=" + videoId + " kind=" + kind);
+    }
+
+    public static void logPlaybackState(String videoId, int state) {
+        safeLog("video=" + videoId + " state=" + state);
+    }
+
+    public static void logError(String stage, String videoId, Throwable err) {
+        String errDesc = err != null ? (err.getClass().getSimpleName() + ":" + err.getMessage()) : "null";
+        safeLog("error stage=" + stage + " video=" + videoId + " err=" + errDesc);
     }
 
     public static synchronized void resetRetryStateForTest() {
         sLastRetriedShortId = null;
         sLastShortRetryAtMs = 0L;
+        sRetryShortCount = 0;
         sLastFeedRetryAtMs = 0L;
+        sFeedRetryCount = 0;
     }
 }

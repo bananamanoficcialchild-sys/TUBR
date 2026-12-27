@@ -292,7 +292,7 @@ def main():
         check_logcat_clean(pkg, "video launch with anti-block ON")
         print(f"[OK] Video launch survived cleanly with Anti-block ON (pid={pid_vid})!")
 
-        print("[6c/8] Opening Shorts tab with Anti-block ON to verify Shorts loads without crashing or error...")
+        print("[6c/8] Opening Shorts tab with Anti-block ON to verify Shorts feed loads AND plays (STATE_READY)...")
         browse_act = f"{pkg}/com.newtube.mobile.ui.browse.MobileBrowseActivity"
         adb("shell", "am", "start", "-W", "-n", browse_act)
         time.sleep(3.0)
@@ -301,10 +301,15 @@ def main():
         assert_bottom_nav_compact(ui_home, "home before shorts")
         shorts_tab = find_node_by_text(ui_home, "Shorts")
         assert shorts_tab is not None, f"Could not find 'Shorts' bottom nav tab! Visible texts: {find_all_texts(ui_home)[:30]}"
+        baseline_log = adb("logcat", "-d", "-v", "brief", check=False).stdout or ""
+        baseline_lines = len(baseline_log.splitlines())
         sx, sy = parse_bounds(shorts_tab.attrib.get("bounds"))
         adb("shell", "input", "tap", str(sx), str(sy))
         shorts_texts = []
-        for sec in range(1, 13):
+        tubr_shorts_lines = []
+        feed_loaded = False
+        player_ready = False
+        for sec in range(1, 21):
             time.sleep(1.0)
             pid_shorts = adb("shell", "pidof", pkg, check=False).stdout.strip()
             assert pid_shorts, f"App crashed on Shorts tab at +{sec}s with Anti-block ON!"
@@ -314,7 +319,24 @@ def main():
             shorts_texts = find_all_texts(ui_shorts)
             bad_shorts = [t for t in shorts_texts if "failed to load" in t.lower() or "couldn't load" in t.lower()]
             assert not bad_shorts, f"Shorts failed to load (+{sec}s): {bad_shorts} (all visible: {shorts_texts[:25]})"
-        print(f"[OK] Shorts tab loaded cleanly with Anti-block ON (sample texts={shorts_texts[:15]})!")
+            cur_log = adb("logcat", "-d", "-v", "brief", check=False).stdout or ""
+            new_lines = cur_log.splitlines()[baseline_lines:]
+            tubr_shorts_lines = [l for l in new_lines if "TubrShorts" in l]
+            feed_loaded = any("feed append count=" in l for l in tubr_shorts_lines)
+            player_ready = any("state=3" in l for l in tubr_shorts_lines)
+            if feed_loaded and player_ready:
+                print(f"[OK] Shorts feed loaded AND reached ExoPlayer STATE_READY at +{sec}s!")
+                break
+        print(f"  TubrShorts logcat lines ({len(tubr_shorts_lines)}):")
+        for l in tubr_shorts_lines[:40]:
+            print(f"    {l}")
+        assert feed_loaded, (
+            f"Shorts feed did not append any items within 20s! TubrShorts={tubr_shorts_lines}, visible={shorts_texts[:20]}"
+        )
+        assert player_ready, (
+            f"Shorts player did not reach STATE_READY (state=3) within 20s! TubrShorts={tubr_shorts_lines}, visible={shorts_texts[:20]}"
+        )
+        print(f"[OK] Shorts tab loaded AND played cleanly with Anti-block ON (sample texts={shorts_texts[:15]})!")
 
         adb("shell", "am", "start", "-W", "-n", settings_act)
         time.sleep(2.5)
