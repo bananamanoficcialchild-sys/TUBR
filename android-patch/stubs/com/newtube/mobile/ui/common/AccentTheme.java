@@ -4,16 +4,23 @@ import android.content.Context;
 
 public final class AccentTheme {
     public static final class Palette {
-        public final int id = 0;
-        public final String name = "";
-        public final String description = "";
-        public final int accentPrimary = 0xFF1DB954;
-        public final int accentBright = 0xFF34D399;
-        public final int accentDeep = 0xFF15803D;
-        public final int accentLightTint = 0xFF86EFAC;
-        public final int introDarkBackdrop = 0;
-        public final int introLightBackdrop = 0;
-        public final int overlayStyleRes = 0;
+        public final int id;
+        public final String name;
+        public final String description;
+        public final int accentPrimary;
+        public final int accentBright;
+        public final int accentDeep;
+        public final int accentLightTint;
+        public final int introDarkBackdrop;
+        public final int introLightBackdrop;
+        public final int overlayStyleRes;
+
+        public Palette(int id, String name, String description,
+                       int accentPrimary, int accentBright, int accentDeep,
+                       int accentLightTint, int introDarkBackdrop,
+                       int introLightBackdrop, int overlayStyleRes) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     public static Palette resolveCurrent(Context context) {

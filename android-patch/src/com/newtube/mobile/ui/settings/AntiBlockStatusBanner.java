@@ -38,8 +38,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@code wrap_content} measure/layout dimensions can NEVER inflate or shift.
  */
 public final class AntiBlockStatusBanner {
-    private static final int FALLBACK_PRIMARY = 0xFF1DB954;
-    private static final int FALLBACK_BRIGHT = 0xFF4ADE80;
+    private static final int FALLBACK_PRIMARY = 0xFFE00024;
+    private static final int FALLBACK_BRIGHT = 0xFFFF1E42;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicBoolean sRegistered = new AtomicBoolean(false);
     // Accessed strictly on the main thread.
@@ -378,6 +378,7 @@ public final class AntiBlockStatusBanner {
         private final RectF mBoundsF = new RectF();
         private final RectF mEdgeRect = new RectF();
         private final float mEdgeHeightPx;
+        private final float mFeatherPx;
 
         private int mPrimaryColor = FALLBACK_PRIMARY;
         private int mBrightColor = FALLBACK_BRIGHT;
@@ -385,6 +386,7 @@ public final class AntiBlockStatusBanner {
         private int mMasterAlpha = 255;
         private int mLastShaderLeft = Integer.MIN_VALUE;
         private int mLastShaderWidth = -1;
+        private int mLastFillWInt = -1;
         private int mLastPrimary = 0;
         private int mLastBright = 0;
         private int mLastAlpha = -1;
@@ -394,6 +396,7 @@ public final class AntiBlockStatusBanner {
         BottomBarProgressDrawable(Context context, boolean slimFallback) {
             mSlimFallback = slimFallback;
             mEdgeHeightPx = dp(context, 3);
+            mFeatherPx = dp(context, 26);
         }
 
         void setColors(int primary, int bright) {
@@ -500,32 +503,75 @@ public final class AntiBlockStatusBanner {
             // 1. Subtle translucent accent wash across the whole bottom selector capsule.
             canvas.drawRect(mBoundsF, mTrackPaint);
 
-            // 2. Smooth left-to-right progress fill covering the capsule height without hiding icons.
+            // 2. Smooth left-to-right progress fill with a softly diffused leading edge.
             float fillW = w * mProgress;
-            if (fillW > 0.5f) {
+            if (mProgress > 0.005f) {
                 float factor = mMasterAlpha / 255f;
                 int startA = Math.round((mSlimFallback ? 0xD8 : 0x66) * factor);
                 int endA = Math.round((mSlimFallback ? 0xFF : 0x8C) * factor);
+                int midA = Math.round((mSlimFallback ? 0x66 : 0x38) * factor);
+                int edgeA = Math.round(0xF0 * factor);
+                int edgeMidA = Math.round(0x64 * factor);
+                float feather = Math.min(mFeatherPx, w * 0.18f);
+                boolean full = mProgress >= 0.995f;
+                int fillWKey = full ? w : Math.round(fillW);
+
                 if (mLastShaderLeft != b.left || mLastShaderWidth != w
+                        || mLastFillWInt != fillWKey
                         || mLastPrimary != mPrimaryColor || mLastBright != mBrightColor
                         || mLastAlpha != mMasterAlpha) {
-                    LinearGradient grad = new LinearGradient(
-                            b.left, b.top, b.right, b.top,
-                            withAlpha(mPrimaryColor, startA),
-                            withAlpha(mBrightColor, endA),
-                            Shader.TileMode.CLAMP);
-                    mFillPaint.setShader(grad);
+                    if (full) {
+                        mFillPaint.setShader(new LinearGradient(
+                                b.left, b.top, b.right, b.top,
+                                withAlpha(mPrimaryColor, startA),
+                                withAlpha(mBrightColor, endA),
+                                Shader.TileMode.CLAMP));
+                        mEdgePaint.setShader(null);
+                        mEdgePaint.setColor(withAlpha(mBrightColor, edgeA));
+                    } else {
+                        float p1 = clamp01((fillW - feather * 0.55f) / w);
+                        float p2 = clamp01((fillW + feather * 0.05f) / w);
+                        if (p2 < p1) p2 = p1;
+                        float p3 = clamp01((fillW + feather * 0.65f) / w);
+                        if (p3 < p2) p3 = p2;
+                        float[] stops = new float[] { 0f, p1, p2, p3 };
+
+                        mFillPaint.setShader(new LinearGradient(
+                                b.left, b.top, b.right, b.top,
+                                new int[] {
+                                        withAlpha(mPrimaryColor, startA),
+                                        withAlpha(mBrightColor, endA),
+                                        withAlpha(mBrightColor, midA),
+                                        withAlpha(mBrightColor, 0)
+                                },
+                                stops,
+                                Shader.TileMode.CLAMP));
+
+                        mEdgePaint.setShader(new LinearGradient(
+                                b.left, b.top, b.right, b.top,
+                                new int[] {
+                                        withAlpha(mBrightColor, edgeA),
+                                        withAlpha(mBrightColor, edgeA),
+                                        withAlpha(mBrightColor, edgeMidA),
+                                        withAlpha(mBrightColor, 0)
+                                },
+                                stops,
+                                Shader.TileMode.CLAMP));
+                    }
                     mLastShaderLeft = b.left;
                     mLastShaderWidth = w;
+                    mLastFillWInt = fillWKey;
                     mLastPrimary = mPrimaryColor;
                     mLastBright = mBrightColor;
                     mLastAlpha = mMasterAlpha;
                 }
-                canvas.drawRect(b.left, b.top, b.left + fillW, b.bottom, mFillPaint);
 
-                // 3. Crisp bright accent line along the bottom edge of the filled region.
+                float drawRight = full ? b.right : Math.min(b.right, b.left + fillW + feather * 0.70f);
+                canvas.drawRect(b.left, b.top, drawRight, b.bottom, mFillPaint);
+
+                // 3. Softly feathered 3dp bright accent line along the bottom edge.
                 if (!mSlimFallback) {
-                    mEdgeRect.set(b.left, Math.max(b.top, b.bottom - mEdgeHeightPx), b.left + fillW, b.bottom);
+                    mEdgeRect.set(b.left, Math.max(b.top, b.bottom - mEdgeHeightPx), drawRight, b.bottom);
                     canvas.drawRect(mEdgeRect, mEdgePaint);
                 }
             }
