@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.11'
+        default: 'v1.0.12'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,8 +237,9 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Faster Shorts startup with Anti-block ON (video algorithm untouched): attached the shared StartupBandwidthMeter to both Shorts ExoPlayer instances, deferred adjacent Short preloading until STATE_READY so the active Short gets full proxy bandwidth, skipped speculative pos+2 lookahead and blocking subscribed-shorts round-trips while Anti-block is ON, and tightened Shorts buffer targets (2.5s/6s/400ms/800ms).",
-                  "Fixed Shorts appearing as full-width long-form video cards on the Home / For You feed: expanded Shorts detection in ShortsFilter, CommonHelperKt (VideoItem & TileItem), and V2 TileItem to catch reelWatchEndpoint, Shorts badge styles/texts, contentType, and vertical Shorts thumbnail signatures (/oardefault, /oar*, /shorts/, /hq720_2.jpg) so they render as vertical 9:15 Short cards and open in the Shorts player."
+                  "Temporary benchmark mini-update (will be removed in v1.0.13): added 'Benchmark all strategies (export file)' right under Bypass strategy in Settings.",
+                  "Tests 52 candidates (DoH-only baseline + 51 non-root 2026 Russian TSPU strategies including high TTLs 6–15, end-of-SNI TLSRec, step-repeat split/disorder, overlap fakes, DisOOB combos, and GGC split-host) with repeat consistency passes and 64KB + 192KB videoplayback probes.",
+                  "Checks and warns if VPN is active before running, saves a full JSON report to Downloads/tubr_benchmark_*.json, and offers a Share sheet plus Apply #1 winner."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -261,7 +262,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.11' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.12' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -291,26 +292,32 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Faster Shorts & Proper Home Feed Shorts Cards
-          - **Regular video algorithm 100% untouched** (zero changes to \`AntiBlockStrategies\`, \`AntiBlockTester\`, \`DoHResolver\`, \`NativeCiadpi\`, \`AntiBlockHook\`, \`Media3SourceFactory\`, or \`MediaPathRouting\`).
-          - **Faster Shorts startup with Anti-block ON:**
-            - Shared \`Media3SourceFactory.getBandwidthMeter()\` with both \`ShortsFeedController\` ExoPlayer instances so Shorts reuse real measured throughput instead of guessing cold bitrates.
-            - Deferred \`preloadAdjacentShorts()\` until \`STATE_READY\` (already triggered by \`ShortsFeedController$1.onPlaybackStateChanged(3)\`) so the active Short gets full \`ciadpi\` bandwidth instead of competing with a second player before frame 1.
-            - Skipped the speculative \`pos + 2\` lookahead burst and the blocking extra \`getSubscribedShortsWeb()\` Subscriptions browse call while Anti-block is ON (\`pos + 1\` still preloads for instant swiping).
-            - Tightened Shorts buffer targets to \`2500 / 6000 / 400 / 800 ms\` while Anti-block is ON (exact stock \`10000 / 20000 / 500 / 1000 ms\` when OFF).
-          - **Shorts on the Home / For You page always display as Shorts (not full-form videos):**
-            - Expanded Shorts detection in \`ShortsFilter.isShort()\`, \`CommonHelperKt.isShorts(VideoItem)\`, \`CommonHelperKt.isShorts(TileItem)\`, and \`V2/TileItem.isShorts()\` via \`ShortsHelper\` to catch \`reelWatchEndpoint\`, Shorts badge styles/texts, \`contentType\`, and vertical Shorts thumbnail signatures (\`/oardefault\`, \`/oar*\`, \`/shorts/\`, \`/hq720_2.jpg\`).
-            - Detected Shorts render as vertical **9:15 Short cards** (\`ShortCardViewHolder\`) and open directly in the Shorts player.
-          - **Everything from \`v1.0.10\` preserved:** Fast video startup, 9 original themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### What's New in **Tubr \`$VER\`** — Temporary Full-Strategy Benchmark Mini-Update
+          > This is a **temporary measurement release** so we can test 52 non-root bypass candidates on your real Russian network (with VPN **OFF**) and keep only the **Top 5** fastest strategies in \`v1.0.13\` (removing this benchmark UI afterward).
+
+          - **New Settings Row:** **Benchmark all strategies (export file)** (RU: *Бенчмарк всех стратегий (экспорт файла)*), right under **Bypass strategy**.
+          - **52 candidates tested (all non-root, zero \`-S\`/\`-Y\`):**
+            - Direct DoH-only baseline (measures raw ISP blocking with DPI bypass OFF).
+            - All 13 existing core \`byedpi\` strategies + Pure-Java TLS Record Split fallback.
+            - **37 new late-2026 Russian TSPU strategies:** high fake TTLs (\`-t6\`, \`-t7\`, \`-t8\`, \`-t12\`, \`-t15\`) + fake offsets (\`-O1\`, \`-O4\`) with RU-whitelisted SNIs (\`ya.ru\`, \`vk.com\`, \`vk.ru\`, \`rutube.ru\`, \`ozon.ru\`, \`wb.ru\`), end-of-SNI TLSRec (\`-r-5+se\`), step-repeat split/disorder (\`-s3:5:2+sm\`, \`-d3:5:3+s\`, \`-d10:3:4+sm\`), TTL-free overlap fakes (\`-f-1\`, \`-f-43\`, \`-f-200\`, \`-f64+se\`), DisOOB/OOB/TLS-minor combos, and GGC split-host presets.
+          - **Deep real-network measurement & repeat passes:** measures web, Innertube API, thumbnail CDN, live \`googlevideo.com\` GGC handshake, **64 KB** + **192 KB** sustained \`videoplayback\` POSTs (with stall detection), and runs **2 extra cold-handshake repeat passes** on passing candidates.
+          - **VPN guard & file export:** warns if VPN is ON before running, stamps VPN/network transport/carrier into the report, saves \`Downloads/tubr_benchmark_<timestamp>.json\`, and provides **Share file** + **Apply #1** buttons.
+          - **Everything from \`v1.0.11\` preserved:** Shorts speed & Home Shorts card fixes, 9 themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+
+          ### How to Run
+          1. **Turn OFF your VPN.**
+          2. Open **Tubr → Settings → Benchmark all strategies (export file)**.
+          3. Keep the screen open until it finishes (you can also tap **Apply #1** to immediately use the winner).
+          4. Tap **Share file** (or grab \`Downloads/tubr_benchmark_*.json\`) and send it back — optionally run once on **Wi-Fi** and once on **mobile data**.
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **15** unit & host \`libciadpi.so\` tests (including new \`testShortsHelper\`) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
-          - Verified all Shorts speed & detection smali hooks cleanly against \`v1.17.35\` and all 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.10\` to \`Tubr $VER\`, Anti-block ON (5-endpoint probe incl. \`googlevideo.com\`) + **real video launch with zero crashes**, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
+          - All **16** unit & host \`libciadpi.so\` tests (all **50** native strategies validated against \`www.youtube.com\` & \`googlevideo.com\`, zero root-only flags, + new \`testBenchmarkScoringAndJsonExport\`) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.11\` to \`Tubr $VER\`, Anti-block ON + real video launch with zero crashes, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
