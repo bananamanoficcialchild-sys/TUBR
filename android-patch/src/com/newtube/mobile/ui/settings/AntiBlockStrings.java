@@ -7,30 +7,35 @@ import java.util.Locale;
 
 /**
  * Lightweight built-in localization for Tubr's injected Anti-block Settings UI,
- * strategy picker, and Russian network auto-suggest dialog. Switches automatically
- * with the device / app locale across 14 major world languages + English fallback.
+ * strategy picker, background keepalive notification, network-switch notices, and
+ * Russian network auto-suggest dialog across 14 major world languages + English fallback.
  */
-final class AntiBlockStrings {
-    static final class Pack {
-        final String sectionHeader;
-        final String title;
-        final String summary;
-        final String testing;
-        final String testingStrategyFmt;
-        final String failedTitle;
-        final String failedMessage;
-        final String failedDetailFmt;
-        final String enabledFmt;
-        final String extraKeywords;
-        final String strategyRowTitle;
-        final String strategyRowSummaryFmt;
-        final String strategyAutoFind;
-        final String strategyPickerTitle;
-        final String suggestTitle;
-        final String suggestMessage;
-        final String suggestEnable;
-        final String suggestLater;
-        final String suggestNever;
+public final class AntiBlockStrings {
+    public static final class Pack {
+        public final String sectionHeader;
+        public final String title;
+        public final String summary;
+        public final String testing;
+        public final String testingStrategyFmt;
+        public final String failedTitle;
+        public final String failedMessage;
+        public final String failedDetailFmt;
+        public final String enabledFmt;
+        public final String extraKeywords;
+        public final String strategyRowTitle;
+        public final String strategyRowSummaryFmt;
+        public final String strategyAutoFind;
+        public final String strategyPickerTitle;
+        public final String suggestTitle;
+        public final String suggestMessage;
+        public final String suggestEnable;
+        public final String suggestLater;
+        public final String suggestNever;
+        public final String bgNotifChannelName;
+        public final String bgNotifActiveFmt;
+        public final String bgNotifScanningFmt;
+        public final String netSwitchTestingFmt;
+        public final String netSwitchAppliedFmt;
 
         Pack(
                 String sectionHeader,
@@ -51,7 +56,12 @@ final class AntiBlockStrings {
                 String suggestMessage,
                 String suggestEnable,
                 String suggestLater,
-                String suggestNever) {
+                String suggestNever,
+                String bgNotifChannelName,
+                String bgNotifActiveFmt,
+                String bgNotifScanningFmt,
+                String netSwitchTestingFmt,
+                String netSwitchAppliedFmt) {
             this.sectionHeader = sectionHeader;
             this.title = title;
             this.summary = summary;
@@ -71,6 +81,11 @@ final class AntiBlockStrings {
             this.suggestEnable = suggestEnable;
             this.suggestLater = suggestLater;
             this.suggestNever = suggestNever;
+            this.bgNotifChannelName = bgNotifChannelName;
+            this.bgNotifActiveFmt = bgNotifActiveFmt;
+            this.bgNotifScanningFmt = bgNotifScanningFmt;
+            this.netSwitchTestingFmt = netSwitchTestingFmt;
+            this.netSwitchAppliedFmt = netSwitchAppliedFmt;
         }
     }
 
@@ -79,7 +94,7 @@ final class AntiBlockStrings {
             "Anti-block",
             "Encrypted DNS + built-in DPI bypass (disables QUIC, routes thumbnails & video). Automatically tests 5 strategies",
             "Testing anti-block connection\u2026",
-            "Testing strategy %1$d/%2$d\u2026\n%3$s",
+            "Testing strategy %1$d/%2$d \u00b7 %3$s",
             "Anti-block couldn't connect",
             "Anti-block did not work or was extremely slow on this network. Please check your Wi-Fi or turn on a VPN, because the anti-blocker won't work when the network blocking is too advanced.",
             "Tested %1$d strategies (%2$s).",
@@ -93,7 +108,12 @@ final class AntiBlockStrings {
             "Your connection to YouTube is failing or very slow on this Russian network. Turn on Anti-block to bypass throttling without a VPN?",
             "Turn on Anti-block",
             "Not now",
-            "Don't ask again"
+            "Don't ask again",
+            "Anti-block background service",
+            "Active: %1$s",
+            "Scanning strategies (%1$d/%2$d)\u2026",
+            "Network changed \u00b7 testing %1$d/%2$d: %3$s",
+            "Network changed \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack RU = new Pack(
@@ -101,7 +121,7 @@ final class AntiBlockStrings {
             "Антиблок",
             "Шифрованный DNS + обход DPI (отключает QUIC, охватывает видео и обложки). Автоподбор из 5 стратегий",
             "Проверка антиблока\u2026",
-            "Проверка стратегии %1$d/%2$d\u2026\n%3$s",
+            "Проверка стратегии %1$d/%2$d \u00b7 %3$s",
             "Антиблок не смог подключиться",
             "Антиблок не сработал или работает слишком медленно в этой сети. Проверьте Wi-Fi или включите VPN, если блокировка сети слишком строгая.",
             "Проверено стратегий: %1$d (%2$s).",
@@ -115,7 +135,12 @@ final class AntiBlockStrings {
             "Соединение с YouTube не работает или очень медленное в российской сети. Включить антиблок для обхода замедления без VPN?",
             "Включить антиблок",
             "Не сейчас",
-            "Больше не спрашивать"
+            "Больше не спрашивать",
+            "Фоновая служба антиблока",
+            "Активна: %1$s",
+            "Подбор стратегий (%1$d/%2$d)\u2026",
+            "Сеть изменилась \u00b7 тест %1$d/%2$d: %3$s",
+            "Сеть изменилась \u2192 %1$s (%2$d мс, %3$d КБ/с)"
     );
 
     private static final Pack DE = new Pack(
@@ -123,7 +148,7 @@ final class AntiBlockStrings {
             "Anti-Block",
             "Verschlüsseltes DNS + DPI-Umgehung (deaktiviert QUIC, inkl. Videos & Vorschaubilder). Testet automatisch 5 Strategien",
             "Anti-Block-Verbindung wird getestet\u2026",
-            "Teste Strategie %1$d/%2$d\u2026\n%3$s",
+            "Teste Strategie %1$d/%2$d \u00b7 %3$s",
             "Anti-Block konnte keine Verbindung herstellen",
             "Anti-Block hat in diesem Netzwerk nicht funktioniert oder war extrem langsam. Prüfe dein WLAN oder aktiviere ein VPN, da die Netzsperre zu streng ist.",
             "%1$d Strategien getestet (%2$s).",
@@ -137,7 +162,12 @@ final class AntiBlockStrings {
             "Deine Verbindung zu YouTube schlägt fehl oder ist in diesem russischen Netzwerk sehr langsam. Anti-Block aktivieren, um die Drosselung ohne VPN zu umgehen?",
             "Anti-Block aktivieren",
             "Jetzt nicht",
-            "Nicht mehr fragen"
+            "Nicht mehr fragen",
+            "Anti-Block-Hintergrunddienst",
+            "Aktiv: %1$s",
+            "Suche Strategien (%1$d/%2$d)\u2026",
+            "Netzwerk gewechselt \u00b7 teste %1$d/%2$d: %3$s",
+            "Netzwerk gewechselt \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack FR = new Pack(
@@ -145,7 +175,7 @@ final class AntiBlockStrings {
             "Anti-blocage",
             "DNS chiffré + contournement DPI (désactive QUIC, couvre vidéos & miniatures). Teste 5 stratégies automatiquement",
             "Test de l'anti-blocage\u2026",
-            "Test de la stratégie %1$d/%2$d\u2026\n%3$s",
+            "Test de la stratégie %1$d/%2$d \u00b7 %3$s",
             "Impossible de connecter l'anti-blocage",
             "L'anti-blocage n'a pas fonctionné ou était trop lent sur ce réseau. Vérifiez votre Wi-Fi ou activez un VPN si le blocage est trop avancé.",
             "%1$d stratégies testées (%2$s).",
@@ -159,7 +189,12 @@ final class AntiBlockStrings {
             "Votre connexion à YouTube échoue ou est très lente sur ce réseau russe. Activer l'anti-blocage pour contourner le ralentissement sans VPN ?",
             "Activer l'anti-blocage",
             "Pas maintenant",
-            "Ne plus demander"
+            "Ne plus demander",
+            "Service en arrière-plan anti-blocage",
+            "Active : %1$s",
+            "Test des stratégies (%1$d/%2$d)\u2026",
+            "Réseau changé \u00b7 test %1$d/%2$d : %3$s",
+            "Réseau changé \u2192 %1$s (%2$d ms, %3$d Ko/s)"
     );
 
     private static final Pack ES = new Pack(
@@ -167,7 +202,7 @@ final class AntiBlockStrings {
             "Antibloqueo",
             "DNS cifrado + evasión DPI (desactiva QUIC, cubre vídeos y miniaturas). Prueba 5 estrategias automáticamente",
             "Probando conexión antibloqueo\u2026",
-            "Probando estrategia %1$d/%2$d\u2026\n%3$s",
+            "Probando estrategia %1$d/%2$d \u00b7 %3$s",
             "El antibloqueo no pudo conectarse",
             "El antibloqueo no funcionó o fue demasiado lento en esta red. Revisa tu Wi-Fi o activa una VPN si el bloqueo de red es demasiado avanzado.",
             "%1$d estrategias probadas (%2$s).",
@@ -181,7 +216,12 @@ final class AntiBlockStrings {
             "Tu conexión a YouTube falla o es muy lenta en esta red rusa. ¿Activar el antibloqueo para evitar la limitación sin VPN?",
             "Activar antibloqueo",
             "Ahora no",
-            "No volver a preguntar"
+            "No volver a preguntar",
+            "Servicio en segundo plano antibloqueo",
+            "Activa: %1$s",
+            "Probando estrategias (%1$d/%2$d)\u2026",
+            "Red cambiada \u00b7 test %1$d/%2$d: %3$s",
+            "Red cambiada \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack PT = new Pack(
@@ -189,7 +229,7 @@ final class AntiBlockStrings {
             "Antibloqueio",
             "DNS criptografado + contorno DPI (desativa QUIC, cobre vídeos e miniaturas). Testa 5 estratégias automaticamente",
             "Testando conexão antibloqueio\u2026",
-            "Testando estratégia %1$d/%2$d\u2026\n%3$s",
+            "Testando estratégia %1$d/%2$d \u00b7 %3$s",
             "O antibloqueio não conseguiu conectar",
             "O antibloqueio não funcionou ou ficou muito lento nesta rede. Verifique o Wi-Fi ou ative uma VPN se o bloqueio for muito avançado.",
             "%1$d estratégias testadas (%2$s).",
@@ -203,7 +243,12 @@ final class AntiBlockStrings {
             "Sua conexão com o YouTube está falhando ou muito lenta nesta rede russa. Ativar o antibloqueio para contornar a limitação sem VPN?",
             "Ativar antibloqueio",
             "Agora não",
-            "Não perguntar novamente"
+            "Não perguntar novamente",
+            "Serviço em segundo plano antibloqueio",
+            "Ativa: %1$s",
+            "Testando estratégias (%1$d/%2$d)\u2026",
+            "Rede alterada \u00b7 teste %1$d/%2$d: %3$s",
+            "Rede alterada \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack IT = new Pack(
@@ -211,7 +256,7 @@ final class AntiBlockStrings {
             "Anti-blocco",
             "DNS crittografato + bypass DPI (disattiva QUIC, include video e miniature). Testa automaticamente 5 strategie",
             "Verifica connessione anti-blocco\u2026",
-            "Test strategia %1$d/%2$d\u2026\n%3$s",
+            "Test strategia %1$d/%2$d \u00b7 %3$s",
             "Impossibile connettere l'anti-blocco",
             "L'anti-blocco non ha funzionato o era troppo lento su questa rete. Controlla il Wi-Fi o attiva una VPN se il blocco è troppo avanzato.",
             "%1$d strategie testate (%2$s).",
@@ -225,7 +270,12 @@ final class AntiBlockStrings {
             "La connessione a YouTube non riesce o è molto lenta su questa rete russa. Attivare l'anti-blocco per aggirare il blocco senza VPN?",
             "Attiva anti-blocco",
             "Non ora",
-            "Non chiedere più"
+            "Non chiedere più",
+            "Servizio in background anti-blocco",
+            "Attiva: %1$s",
+            "Test strategie (%1$d/%2$d)\u2026",
+            "Rete cambiata \u00b7 test %1$d/%2$d: %3$s",
+            "Rete cambiata \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack ZH = new Pack(
@@ -233,7 +283,7 @@ final class AntiBlockStrings {
             "反封锁",
             "加密 DNS + DPI 绕过（禁用 QUIC，覆盖视频和缩略图）。自动测试 5 种策略",
             "正在测试反封锁连接\u2026",
-            "正在测试策略 %1$d/%2$d\u2026\n%3$s",
+            "正在测试策略 %1$d/%2$d \u00b7 %3$s",
             "反封锁无法连接",
             "反封锁在当前网络下无法工作或速度极慢。请检查 Wi-Fi 或开启 VPN，因为当前网络封锁过于严格。",
             "已测试 %1$d 种策略（%2$s）。",
@@ -247,7 +297,12 @@ final class AntiBlockStrings {
             "在当前俄罗斯网络下，连接到 YouTube 失败或非常缓慢。是否开启反封锁以在不使用 VPN 的情况下绕过限速？",
             "开启反封锁",
             "暂不",
-            "不再提示"
+            "不再提示",
+            "反封锁后台服务",
+            "当前：%1$s",
+            "正在扫描策略 (%1$d/%2$d)\u2026",
+            "网络已切换 \u00b7 测试 %1$d/%2$d：%3$s",
+            "网络已切换 \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack JA = new Pack(
@@ -255,7 +310,7 @@ final class AntiBlockStrings {
             "アンチブロック",
             "暗号化DNS＋DPI回避（QUIC無効化・動画とサムネイル対応）。5個の戦略を自動テスト",
             "アンチブロック接続をテスト中\u2026",
-            "戦略をテスト中 %1$d/%2$d\u2026\n%3$s",
+            "戦略をテスト中 %1$d/%2$d \u00b7 %3$s",
             "アンチブロックに接続できませんでした",
             "このネットワークではアンチブロックが機能しないか、非常に低速でした。制限が高度なため、Wi-Fiを確認するかVPNをオンにしてください。",
             "%1$d個の戦略をテスト済み（%2$s）。",
@@ -269,7 +324,12 @@ final class AntiBlockStrings {
             "このロシアのネットワークでYouTubeへの接続が失敗しているか非常に低速です。VPNなしで制限を回避するためにアンチブロックをオンにしますか？",
             "アンチブロックをオンにする",
             "今はしない",
-            "今後表示しない"
+            "今後表示しない",
+            "アンチブロック バックグラウンドサービス",
+            "有効: %1$s",
+            "戦略をスキャン中 (%1$d/%2$d)\u2026",
+            "ネットワーク変更 \u00b7 テスト %1$d/%2$d: %3$s",
+            "ネットワーク変更 \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack KO = new Pack(
@@ -277,7 +337,7 @@ final class AntiBlockStrings {
             "차단 우회",
             "암호화 DNS + DPI 우회(QUIC 비활성화, 동영상·썸네일 포함). 5개 전략 자동 테스트",
             "차단 우회 연결 테스트 중\u2026",
-            "전략 테스트 중 %1$d/%2$d\u2026\n%3$s",
+            "전략 테스트 중 %1$d/%2$d \u00b7 %3$s",
             "차단 우회 연결 실패",
             "이 네트워크에서 차단 우회가 작동하지 않거나 매우 느립니다. 차단이 너무 강력할 수 있으니 Wi-Fi를 확인하거나 VPN을 켜세요.",
             "%1$d개 전략 테스트됨 (%2$s).",
@@ -291,7 +351,12 @@ final class AntiBlockStrings {
             "이 러시아 네트워크에서 YouTube 연결이 실패하거나 매우 느립니다. VPN 없이 제한을 우회하도록 차단 우회를 켤까요?",
             "차단 우회 켜기",
             "나중에",
-            "다시 묻지 않기"
+            "다시 묻지 않기",
+            "차단 우회 백그라운드 서비스",
+            "활성: %1$s",
+            "전략 스캔 중 (%1$d/%2$d)\u2026",
+            "네트워크 변경 \u00b7 테스트 %1$d/%2$d: %3$s",
+            "네트워크 변경 \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack AR = new Pack(
@@ -299,7 +364,7 @@ final class AntiBlockStrings {
             "مكافحة الحجب",
             "DNS مشفر + تجاوز DPI (تعطيل QUIC، يشمل الفيديو والصور المصغرة). يختبر 5 استراتيجيات تلقائياً",
             "جارٍ اختبار اتصال مكافحة الحجب\u2026",
-            "اختبار الاستراتيجية %1$d/%2$d\u2026\n%3$s",
+            "اختبار الاستراتيجية %1$d/%2$d \u00b7 %3$s",
             "تعذّر اتصال مكافحة الحجب",
             "لم تنجح مكافحة الحجب أو كانت بطيئة جداً على هذه الشبكة. يُرجى التحقق من Wi-Fi أو تشغيل VPN لأن الحجب متقدم جداً.",
             "تم اختبار %1$d استراتيجيات (%2$s).",
@@ -313,7 +378,12 @@ final class AntiBlockStrings {
             "اتصالك بـ YouTube يفشل أو بطيء جداً على هذه الشبكة الروسية. هل تريد تفعيل مكافحة الحجب لتجاوز التقييد بدون VPN؟",
             "تفعيل مكافحة الحجب",
             "ليس الآن",
-            "عدم السؤال مجدداً"
+            "عدم السؤال مجدداً",
+            "خدمة مكافحة الحجب بالخلفية",
+            "نشط: %1$s",
+            "فحص الاستراتيجيات (%1$d/%2$d)\u2026",
+            "تغيرت الشبكة \u00b7 اختبار %1$d/%2$d: %3$s",
+            "تغيرت الشبكة \u2192 %1$s (%2$d مللي ثانية، %3$d كيلوبايت/ث)"
     );
 
     private static final Pack TR = new Pack(
@@ -321,7 +391,7 @@ final class AntiBlockStrings {
             "Engel aşma",
             "Şifreli DNS + DPI aşma (QUIC kapalı, video ve küçük resimleri kapsar). 5 stratejiyi otomatik test eder",
             "Engel aşma bağlantısı test ediliyor\u2026",
-            "Strateji test ediliyor %1$d/%2$d\u2026\n%3$s",
+            "Strateji test ediliyor %1$d/%2$d \u00b7 %3$s",
             "Engel aşma bağlanamadı",
             "Engel aşma bu ağda çalışmadı veya aşırı yavaştı. Ağ engeli çok gelişmiş olduğundan Wi-Fi bağlantınızı kontrol edin veya bir VPN açın.",
             "%1$d strateji test edildi (%2$s).",
@@ -335,7 +405,12 @@ final class AntiBlockStrings {
             "Bu Rusya ağında YouTube bağlantınız başarısız oluyor veya çok yavaş. VPN olmadan kısıtlamayı aşmak için Engel aşma açılsın mı?",
             "Engel aşmayı aç",
             "Şimdi değil",
-            "Bir daha sorma"
+            "Bir daha sorma",
+            "Engel aşma arka plan hizmeti",
+            "Etkin: %1$s",
+            "Stratejiler taranıyor (%1$d/%2$d)\u2026",
+            "Ağ değişti \u00b7 test %1$d/%2$d: %3$s",
+            "Ağ değişti \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack UK = new Pack(
@@ -343,7 +418,7 @@ final class AntiBlockStrings {
             "Антиблок",
             "Шифрований DNS + обхід DPI (вимикає QUIC, охоплює відео й обкладинки). Автопідбір із 5 стратегій",
             "Перевірка антиблоку\u2026",
-            "Перевірка стратегії %1$d/%2$d\u2026\n%3$s",
+            "Перевірка стратегії %1$d/%2$d \u00b7 %3$s",
             "Антиблок не зміг підключитися",
             "Антиблок не спрацював або працює занадто повільно в цій мережі. Перевірте Wi-Fi або увімкніть VPN, якщо блокування занадто суворе.",
             "Перевірено стратегій: %1$d (%2$s).",
@@ -357,7 +432,12 @@ final class AntiBlockStrings {
             "З'єднання з YouTube не працює або дуже повільне в цій російській мережі. Увімкнути антиблок для обходу обмежень без VPN?",
             "Увімкнути антиблок",
             "Не зараз",
-            "Більше не питати"
+            "Більше не питати",
+            "Фонова служба антиблоку",
+            "Активна: %1$s",
+            "Підбір стратегій (%1$d/%2$d)\u2026",
+            "Мережа змінилася \u00b7 тест %1$d/%2$d: %3$s",
+            "Мережа змінилася \u2192 %1$s (%2$d мс, %3$d КБ/с)"
     );
 
     private static final Pack PL = new Pack(
@@ -365,7 +445,7 @@ final class AntiBlockStrings {
             "Antyblok",
             "Szyfrowany DNS + obejście DPI (wyłącza QUIC, obejmuje wideo i miniatury). Automatycznie testuje 5 strategii",
             "Testowanie połączenia antybloku\u2026",
-            "Testowanie strategii %1$d/%2$d\u2026\n%3$s",
+            "Testowanie strategii %1$d/%2$d \u00b7 %3$s",
             "Antyblok nie mógł się połączyć",
             "Antyblok nie zadziałał lub był bardzo wolny w tej sieci. Sprawdź Wi-Fi lub włącz VPN, ponieważ blokada sieci jest zbyt zaawansowana.",
             "Przetestowano strategii: %1$d (%2$s).",
@@ -379,7 +459,12 @@ final class AntiBlockStrings {
             "Połączenie z YouTube nie działa lub jest bardzo wolne w tej rosyjskiej sieci. Włączyć antyblok, aby ominąć ograniczenia bez VPN?",
             "Włącz antyblok",
             "Nie teraz",
-            "Nie pytaj ponownie"
+            "Nie pytaj ponownie",
+            "Usługa antybloku w tle",
+            "Aktywna: %1$s",
+            "Skanowanie strategii (%1$d/%2$d)\u2026",
+            "Zmiana sieci \u00b7 test %1$d/%2$d: %3$s",
+            "Zmiana sieci \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private static final Pack HI = new Pack(
@@ -387,7 +472,7 @@ final class AntiBlockStrings {
             "एंटी-ब्लॉक",
             "एन्क्रिप्टेड DNS + DPI बाईपास (QUIC बंद, वीडियो और थंबनेल सहित)। 5 रणनीतियों का स्वतः परीक्षण",
             "एंटी-ब्लॉक कनेक्शन की जाँच हो रही है\u2026",
-            "रणनीति की जाँच %1$d/%2$d\u2026\n%3$s",
+            "रणनीति की जाँच %1$d/%2$d \u00b7 %3$s",
             "एंटी-ब्लॉक कनेक्ट नहीं हो सका",
             "इस नेटवर्क पर एंटी-ब्लॉक काम नहीं किया या बहुत धीमा था। कृपया अपना Wi-Fi जाँचें या VPN चालू करें।",
             "%1$d रणनीतियों की जाँच हुई (%2$s)।",
@@ -401,13 +486,18 @@ final class AntiBlockStrings {
             "इस रूसी नेटवर्क पर YouTube से कनेक्शन विफल हो रहा है या बहुत धीमा है। बिना VPN के सीमाएँ बाईपास करने के लिए एंटी-ब्लॉक चालू करें?",
             "एंटी-ब्लॉक चालू करें",
             "अभी नहीं",
-            "फिर से न पूछें"
+            "फिर से न पूछें",
+            "एंटी-ब्लॉक बैकग्राउंड सेवा",
+            "सक्रिय: %1$s",
+            "रणनीतियों की जाँच (%1$d/%2$d)\u2026",
+            "नेटवर्क बदला \u00b7 जाँच %1$d/%2$d: %3$s",
+            "नेटवर्क बदला \u2192 %1$s (%2$d ms, %3$d KB/s)"
     );
 
     private AntiBlockStrings() {
     }
 
-    static Pack get(Context context) {
+    public static Pack get(Context context) {
         String lang = resolveLanguage(context);
         switch (lang) {
             case "ru":

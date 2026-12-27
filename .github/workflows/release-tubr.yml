@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.13'
+        default: 'v1.0.14'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,9 +237,9 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Removed the temporary v1.0.12 benchmark & JSON export UI and trimmed Anti-block to the Top 5 fastest strategies proven on real MegaFon Russia cellular (VPN OFF, 52 tested, 6 passed 3/3).",
-                  "New default strategy #1: Wide Step Split 5:8:2 + TLSRec (-s5:8:2+sm -r1+s) — 4.0× faster sustained video (410 KB/s vs 102 KB/s on old deep_disorder) and nearly 2× faster GGC handshake (277 ms median, 279 ms max vs 526–825 ms).",
-                  "Top 5 kept: (1) Wide Step Split 5:8:2 + TLSRec, (2) Step Split 3:5:2 + TLSRec (343 KB/s, 281 ms), (3) End-of-SNI TLSRec + Disorder (147 KB/s, 385 ms), (4) Buf 4500 + OOB + End TLSRec + Dis (146 KB/s, 393 ms), (5) Smart Multi-Chain Auto fallback (127 KB/s, 391 ms)."
+                  "Non-blocking bottom selector bar progress fill: replaced the full-screen loading dialog with an animated left-to-right progress fill directly inside the bottom navigation bar capsule using your active theme accent color (green on Tubr default, Gold/Sunset/Ocean/etc. on other themes).",
+                  "Runs in the background while Tubr is closed: added AntiBlockKeepaliveService (specialUse foreground service, stopWithTask=false, START_STICKY) so the Anti-block proxy, active strategy scans, and network monitor keep running when you leave Settings or swipe Tubr away.",
+                  "Saved Wi-Fi & per-network auto-rescan: remembers your last connected Wi-Fi (SSID + router gateway/DHCP/DNS) and mobile carrier, stays on the exact same strategy while on that network, and automatically rescans all 5 strategies in the background whenever you switch networks or providers (pre-applying any remembered winner right away so Tubr keeps working smoothly)."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -262,7 +262,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.13' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.14' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -292,26 +292,28 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Top 5 Real-World Winners (4× Faster Video)
-          - **Removed the temporary \`v1.0.12\` benchmark & JSON export UI** from Settings and deleted \`AntiBlockBenchmark.java\` + \`FileProvider\` stub.
-          - **Trimmed Anti-block to the Top 5 proven strategies** from your real **MegaFon Russia** cellular benchmark (**VPN OFF**, HONOR DNP-NX9, Android 17, 52 tested, 6 passed 3/3):
-            1. **Wide Step Split 5:8:2 + TLSRec** (\`-s5:8:2+sm -r1+s\`) — **NEW DEFAULT:** **237 ms** web, **277 ms** GGC (max **279 ms**), **170 KB/s** 64 KB, **410 KB/s** 192 KB (**4.0× faster** than old \`deep_disorder\`!)
-            2. **Step Split 3:5:2 (SNI mid) + TLSRec** (\`-s3:5:2+sm -r1+s\`) — **235 ms** web, **281 ms** GGC (max **293 ms**), **144 KB/s** 64 KB, **343 KB/s** 192 KB
-            3. **End-of-SNI TLSRec + Disorder** (\`-r-5+se -d1+s\`) — **312 ms** web, **385 ms** GGC (max **414 ms**), **70 KB/s** 64 KB, **147 KB/s** 192 KB
-            4. **Buf 4500 + OOB + End TLSRec + Dis** (\`-b 4500 -o1 -r-5+se -d1+s\`) — **312 ms** web, **393 ms** GGC (max **566 ms**), **74 KB/s** 64 KB, **146 KB/s** 192 KB
-            5. **Smart Multi-Chain (Auto)** — **406 ms** web, **391 ms** GGC (max **671 ms**), **73 KB/s** 64 KB, **127 KB/s** 192 KB (multi-group fallback for other carriers/Wi-Fi ISPs)
-          - **Automatic upgrade from old strategies:** anyone previously saved on \`deep_disorder\` (which scored #6 at 102 KB/s / 526–825 ms) or any removed strategy automatically switches to **Wide Step Split 5:8:2 + TLSRec**.
-          - **Updated all 15 language packs** in \`AntiBlockStrings.java\` to display 5 strategies.
-          - **Everything else preserved:** Shorts speed & Home Shorts card fixes (\`v1.0.11\`), 9 themes (theme #0 named **Tubr**), Red **T** logos, 14-language UI & Settings i18n, pure-Java TLS Record Split internal fallback, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### What's New in **Tubr \`$VER\`** — Bottom-Bar Accent Progress Fill, Background Keepalive & Saved Network Auto-Rescan
+          - **Non-blocking bottom selector bar progress fill (\`AntiBlockStatusBanner\`):**
+            - Replaced the blocking loading popup with a smooth left-to-right **progress bar filling the entire bottom navigation bar** (\`mobile_bottom_nav_capsule\`) behind the icons & labels.
+            - Automatically matches your **active theme accent color** (green on **Tubr** default, Gold, Sunset, Ocean, etc.) with a subtle full-bar glow and crisp bottom progress line.
+            - Zero screen dimming and zero touch blocking — keep browsing or leave Settings while it scans.
+          - **Works in the background while Tubr is closed (\`AntiBlockKeepaliveService\`):**
+            - Dedicated \`specialUse\` foreground service (\`stopWithTask="false"\`, \`START_STICKY\`, low-priority silent notification) keeps Anti-block's local proxy, active strategy scans, and network monitor alive even when you close or swipe Tubr away.
+            - Scans always finish and save on \`Application\` context instead of cancelling when Settings closes.
+          - **Saved Wi-Fi & automatic background rescan on network/provider change (\`AntiBlockNetworkMonitor\`):**
+            - Fingerprints your last connected **Wi-Fi** (SSID when available + router gateway, DHCP server, DNS) and **mobile carrier** (MCC/MNC + operator name) plus VPN state.
+            - Stays locked on your current winning technique while on the same network (including tower handoffs on the same carrier).
+            - Whenever you switch **mobile data ↔ Wi-Fi**, **Wi-Fi A ↔ Wi-Fi B**, **carrier**, or **VPN**, Tubr immediately pre-applies any remembered winning strategy for that network (up to 20 saved networks) and **rescans all 5 strategies in the background** without turning Anti-block off during transient dead zones.
+          - **Everything from \`v1.0.13\` preserved:** Top 5 real-world MegaFon Russia winners (\`step_split_wide\` default at 410 KB/s / 277 ms), Shorts speed & Home Shorts card fixes, 9 themes, Red **T** logos, 14-language UI & Settings i18n (including new background/network-switch strings in all 15 packs), and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **15** unit & host \`libciadpi.so\` tests (all **5** native strategies validated against \`www.youtube.com\` & \`googlevideo.com\`, zero root-only flags, default \`step_split_wide\`, removed \`deep_disorder\` fallback check) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - All **16** unit & host \`libciadpi.so\` tests (incl. new \`testNetworkMonitorPolicy\` for Wi-Fi SSID/gateway/DHCP, carrier handoffs, VPN toggle, and capped per-network strategy memory) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
           - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade from \`Tubr v1.0.12\` to \`Tubr $VER\`, clean top-level Settings (benchmark row gone), Anti-block ON + real video launch with zero crashes, English + Russian Settings verification, \`NativeCiadpi\` start/stop.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.13\` → \`$VER\`, non-blocking Anti-block toggle ON, \`AntiBlockKeepaliveService\` verified running when ON and stopped when OFF, real video launch with zero crashes, English + Russian Settings verification.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

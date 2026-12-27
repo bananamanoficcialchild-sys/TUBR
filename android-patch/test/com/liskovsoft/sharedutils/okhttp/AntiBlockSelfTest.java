@@ -866,6 +866,84 @@ public final class AntiBlockSelfTest {
         pass("testShortsHelper");
     }
 
+    private static void testNetworkMonitorPolicy() {
+        // 1. Same MegaFon cellular tower handoff -> identical sig -> no rescan
+        String megafon1 = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "CELLULAR", false, "25002", "MegaFon", "", "", "rmnet0", "", Collections.emptyList());
+        String megafon2 = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "CELLULAR", false, "25002", "megafon", "", "", "rmnet1", "10.1.1.1", Collections.singletonList("8.8.8.8"));
+        assertEquals("same carrier handoff keeps signature", megafon1, megafon2);
+        assertTrue("same carrier must not rescan",
+                !com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, megafon1, megafon2));
+
+        // 2. Cellular -> Wi-Fi -> different sig -> rescan
+        String wifiHome1 = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "WIFI", false, "", "", "\"HomeWiFi\"", "192.168.1.1", "wlan0", "192.168.1.1",
+                Arrays.asList("8.8.8.8", "1.1.1.1"));
+        String wifiHome2 = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "WIFI", false, "", "", "homewifi", "192.168.1.1", "wlan0", "192.168.1.1",
+                Arrays.asList("1.1.1.1", "8.8.8.8"));
+        assertEquals("same Wi-Fi with reordered DNS keeps signature", wifiHome1, wifiHome2);
+        assertTrue("cellular to Wi-Fi must rescan",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, megafon1, wifiHome1));
+
+        // 3. Wi-Fi A -> Wi-Fi B -> different sig -> rescan (also works when SSID is <unknown ssid>)
+        String wifiCafe = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "WIFI", false, "", "", "\"CafeWiFi\"", "10.0.0.1", "wlan0", "10.0.0.1",
+                Collections.singletonList("9.9.9.9"));
+        assertTrue("Wi-Fi A to Wi-Fi B must rescan",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, wifiHome1, wifiCafe));
+
+        String unknownA = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "WIFI", false, "", "", "<unknown ssid>", "192.168.0.1", "wlan0", "192.168.0.1",
+                Collections.singletonList("8.8.8.8"));
+        String unknownB = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "WIFI", false, "", "", "unknown ssid", "172.16.0.1", "wlan0", "172.16.0.1",
+                Collections.singletonList("1.1.1.1"));
+        assertEquals("unknown ssid stripped", "", com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.cleanSsid("<unknown ssid>"));
+        assertTrue("unknown SSID Wi-Fi A vs B still distinguished",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, unknownA, unknownB));
+
+        // 4. Carrier switch MegaFon -> MTS -> rescan
+        String mts = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "CELLULAR", false, "25001", "MTS RUS", "", "", "rmnet0", "", Collections.emptyList());
+        assertTrue("carrier switch must rescan",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, megafon1, mts));
+
+        // 5. VPN toggle -> rescan
+        String vpn = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.buildSignature(
+                "WIFI", true, "", "", "\"HomeWiFi\"", "192.168.1.1", "tun0", "10.8.0.1",
+                Collections.singletonList("10.8.0.1"));
+        assertTrue("VPN ON/OFF must rescan",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, wifiHome1, vpn));
+
+        // 6. Offline / disabled / empty baseline -> never rescan
+        assertTrue("disabled never rescans",
+                !com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(false, megafon1, wifiHome1));
+        assertTrue("empty baseline records without rescan",
+                !com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, "", wifiHome1));
+        assertTrue("offline never rescans",
+                !com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.shouldTriggerRescan(true, wifiHome1, ""));
+
+        // 7. Per-network strategy memory map keeps separate winners for each network and respects cap
+        String map = "{}";
+        map = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.updateNetworkStrategyMap(map, megafon1, "step_split_wide", 3);
+        map = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.updateNetworkStrategyMap(map, wifiHome1, "tlsrec_end_disorder", 3);
+        map = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.updateNetworkStrategyMap(map, wifiCafe, "auto_chain", 3);
+        assertEquals("MegaFon remembered", "step_split_wide",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.lookupNetworkStrategy(map, megafon1));
+        assertEquals("HomeWiFi remembered", "tlsrec_end_disorder",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.lookupNetworkStrategy(map, wifiHome1));
+        assertEquals("CafeWiFi remembered", "auto_chain",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.lookupNetworkStrategy(map, wifiCafe));
+        map = com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.updateNetworkStrategyMap(map, mts, "buf4500_oob_tlsrec", 3);
+        assertEquals("oldest entry evicted past cap", null,
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.lookupNetworkStrategy(map, megafon1));
+        assertEquals("newest entry retained", "buf4500_oob_tlsrec",
+                com.newtube.mobile.ui.common.AntiBlockNetworkMonitor.Policy.lookupNetworkStrategy(map, mts));
+        pass("testNetworkMonitorPolicy");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -883,6 +961,7 @@ public final class AntiBlockSelfTest {
         testAutoSuggestDecisionAndParsing();
         testSettingsTranslator();
         testShortsHelper();
+        testNetworkMonitorPolicy();
         System.out.println("ALL " + passed + " TESTS PASSED.");
     }
 }

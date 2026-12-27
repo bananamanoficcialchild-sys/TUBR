@@ -10,6 +10,16 @@ public class JSONObject {
     public JSONObject() {
     }
 
+    public JSONObject(String source) throws JSONException {
+        Parser p = new Parser(source);
+        JSONObject parsed = p.parseObject();
+        p.skipWs();
+        if (!p.eof()) {
+            throw new JSONException("Trailing characters at " + p.pos);
+        }
+        mMap.putAll(parsed.mMap);
+    }
+
     public boolean has(String name) {
         return mMap.containsKey(name);
     }
@@ -98,5 +108,131 @@ public class JSONObject {
 
     public Iterator<String> keys() {
         return mMap.keySet().iterator();
+    }
+
+    @Override
+    public String toString() {
+        if (mMap.isEmpty()) {
+            return "{}";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append('{');
+        int i = 0;
+        for (Map.Entry<String, Object> e : mMap.entrySet()) {
+            if (i++ > 0) sb.append(',');
+            sb.append(quote(e.getKey())).append(':');
+            Object v = e.getValue();
+            if (v == null) sb.append("null");
+            else if (v instanceof String) sb.append(quote((String) v));
+            else sb.append(String.valueOf(v));
+        }
+        sb.append('}');
+        return sb.toString();
+    }
+
+    private static String quote(String s) {
+        StringBuilder sb = new StringBuilder(s.length() + 2);
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '"') sb.append('\\').append(c);
+            else if (c == '\n') sb.append("\\n");
+            else if (c == '\r') sb.append("\\r");
+            else if (c == '\t') sb.append("\\t");
+            else sb.append(c);
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    private static final class Parser {
+        final String s;
+        int pos;
+
+        Parser(String s) {
+            this.s = s == null ? "" : s;
+        }
+
+        boolean eof() {
+            return pos >= s.length();
+        }
+
+        void skipWs() {
+            while (!eof()) {
+                char c = s.charAt(pos);
+                if (c == ' ' || c == '\t' || c == '\n' || c == '\r') pos++;
+                else break;
+            }
+        }
+
+        char expect(char ch) throws JSONException {
+            skipWs();
+            if (eof() || s.charAt(pos) != ch) {
+                throw new JSONException("Expected '" + ch + "' at " + pos);
+            }
+            return s.charAt(pos++);
+        }
+
+        JSONObject parseObject() throws JSONException {
+            JSONObject obj = new JSONObject();
+            expect('{');
+            skipWs();
+            if (!eof() && s.charAt(pos) == '}') {
+                pos++;
+                return obj;
+            }
+            while (true) {
+                skipWs();
+                String key = parseString();
+                expect(':');
+                skipWs();
+                Object val = parseValue();
+                obj.put(key, val);
+                skipWs();
+                if (eof()) throw new JSONException("Unterminated object");
+                char c = s.charAt(pos++);
+                if (c == '}') return obj;
+                if (c != ',') throw new JSONException("Expected ',' or '}' at " + (pos - 1));
+            }
+        }
+
+        String parseString() throws JSONException {
+            expect('"');
+            StringBuilder sb = new StringBuilder();
+            while (!eof()) {
+                char c = s.charAt(pos++);
+                if (c == '"') return sb.toString();
+                if (c == '\\') {
+                    if (eof()) throw new JSONException("Unterminated escape");
+                    char e = s.charAt(pos++);
+                    if (e == 'n') sb.append('\n');
+                    else if (e == 'r') sb.append('\r');
+                    else if (e == 't') sb.append('\t');
+                    else sb.append(e);
+                } else {
+                    sb.append(c);
+                }
+            }
+            throw new JSONException("Unterminated string");
+        }
+
+        Object parseValue() throws JSONException {
+            skipWs();
+            if (eof()) throw new JSONException("Unexpected EOF");
+            char c = s.charAt(pos);
+            if (c == '"') return parseString();
+            if (c == '{') return parseObject();
+            if (s.startsWith("true", pos)) { pos += 4; return Boolean.TRUE; }
+            if (s.startsWith("false", pos)) { pos += 5; return Boolean.FALSE; }
+            if (s.startsWith("null", pos)) { pos += 4; return null; }
+            int start = pos;
+            while (!eof()) {
+                char ch = s.charAt(pos);
+                if ((ch >= '0' && ch <= '9') || ch == '-' || ch == '+') pos++;
+                else break;
+            }
+            if (start == pos) throw new JSONException("Unexpected char '" + c + "' at " + pos);
+            return Long.valueOf(s.substring(start, pos));
+        }
     }
 }

@@ -261,6 +261,11 @@ def main():
             + "\n".join(l for l in log_on.splitlines() if "AntiBlock" in l or "ciadpi" in l.lower())
         )
         print("[OK] Confirmed NativeCiadpi started on 127.0.0.1 in logcat!")
+        svc_on = adb("shell", "dumpsys", "activity", "services", pkg, check=False).stdout or ""
+        assert "AntiBlockKeepaliveService" in svc_on, (
+            f"Expected AntiBlockKeepaliveService running while Anti-block is ON! dumpsys:\n{svc_on[:1500]}"
+        )
+        print("[OK] Confirmed AntiBlockKeepaliveService is running in foreground!")
         print("[6b/8] Launching a real video with Anti-block ON to verify zero playback-launch crashes...")
         adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
             "-d", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "-p", pkg, check=False)
@@ -287,6 +292,11 @@ def main():
         log_off = adb("logcat", "-d", "-v", "brief", check=False).stdout or ""
         assert "NativeCiadpi stopped" in log_off, "Expected NativeCiadpi stopped message in logcat after toggling OFF!"
         print("[OK] Confirmed NativeCiadpi stopped cleanly in logcat!")
+        svc_off = adb("shell", "dumpsys", "activity", "services", pkg, check=False).stdout or ""
+        assert "AntiBlockKeepaliveService" not in svc_off, (
+            f"Expected AntiBlockKeepaliveService stopped after toggling OFF! dumpsys:\n{svc_off[:1500]}"
+        )
+        print("[OK] Confirmed AntiBlockKeepaliveService stopped cleanly!")
     else:
         assert 'value="true"' not in pref_xml, f"Expected pref NOT true on failure, got: {pref_xml}"
         log_fail = adb("logcat", "-d", "-v", "brief", check=False).stdout or ""

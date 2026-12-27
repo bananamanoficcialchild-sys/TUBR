@@ -772,6 +772,37 @@ def inject_native_libs(unpacked, native_libs_dir):
         print(f"  [native] Injected lib/{abi}/libciadpi.so ({os.path.getsize(dst)} bytes)")
 
 
+def patch_manifest_keepalive_service(unpacked):
+    manifest_path = os.path.join(unpacked, "AndroidManifest.xml")
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest = f.read()
+
+    perm_line = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>'
+    if "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" not in manifest:
+        anchor = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>'
+        assert anchor in manifest, "Could not find FOREGROUND_SERVICE_DATA_SYNC permission anchor in AndroidManifest.xml"
+        manifest = manifest.replace(anchor, anchor + "\n" + perm_line, 1)
+
+    service_block = (
+        '        <service android:exported="false" android:foregroundServiceType="specialUse" '
+        'android:name="com.newtube.mobile.ui.common.AntiBlockKeepaliveService" android:stopWithTask="false">\n'
+        '            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" '
+        'android:value="Local loopback DPI bypass proxy and network-change strategy monitor"/>\n'
+        '        </service>\n'
+    )
+    if "com.newtube.mobile.ui.common.AntiBlockKeepaliveService" not in manifest:
+        app_close = "    </application>"
+        assert app_close in manifest, "Could not find </application> anchor in AndroidManifest.xml"
+        manifest = manifest.replace(app_close, service_block + app_close, 1)
+
+    assert "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" in manifest
+    assert "com.newtube.mobile.ui.common.AntiBlockKeepaliveService" in manifest
+    assert "PROPERTY_SPECIAL_USE_FGS_SUBTYPE" in manifest
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        f.write(manifest)
+    print("  [manifest] Added FOREGROUND_SERVICE_SPECIAL_USE + AntiBlockKeepaliveService (stopWithTask=false)")
+
+
 def rebrand_for_tubr(unpacked, new_pkg, app_name, update_repo, update_json, branding_dir):
     import xml.etree.ElementTree as ET
 
@@ -1162,6 +1193,7 @@ def main():
         if args.native_libs:
             inject_native_libs(unpacked, args.native_libs)
 
+        patch_manifest_keepalive_service(unpacked)
         rebrand_for_tubr(
             unpacked,
             args.package_name,
