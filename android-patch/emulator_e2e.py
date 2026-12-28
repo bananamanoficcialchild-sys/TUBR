@@ -341,12 +341,14 @@ def main():
             tubr_shorts_lines = [l for l in new_lines if "TubrShorts" in l]
             feed_loaded = any("feed append count=" in l for l in tubr_shorts_lines)
             player_ready = any("state=3" in l for l in tubr_shorts_lines)
-            bot_check_hit = any("botCheck=true" in l for l in tubr_shorts_lines)
+            bot_check_hit = any("botCheck=true" in l for l in tubr_shorts_lines) or any(
+                "NetPath" in l and "code=403" in l and "<title>Sorry...</title>" in l for l in new_lines
+            )
             if feed_loaded and (player_ready or bot_check_hit):
                 if player_ready:
                     print(f"[OK] Shorts feed loaded AND reached ExoPlayer STATE_READY at +{sec}s!")
                 else:
-                    print(f"[OK] Shorts feed loaded and format recovery hit botCheck=true on datacenter IP at +{sec}s!")
+                    print(f"[OK] Shorts feed loaded and YouTube returned datacenter bot-check (403 Sorry / botCheck=true) at +{sec}s!")
                 break
         print(f"  TubrShorts logcat lines ({len(tubr_shorts_lines)}):")
         for l in tubr_shorts_lines[:40]:
