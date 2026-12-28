@@ -29,6 +29,9 @@ public final class AntiBlockUpdateGate {
     private static final String KEY_ANTIBLOCK = "antiblock";
     private static final String KEY_HASH = "antiBlockHash";
     private static final String KEY_ONLY = "antiBlockOnly";
+    private static final String KEY_DEVELOPER = "developer";
+    private static final String KEY_DEV_HASH = "devHash";
+    private static final String KEY_DEV_ONLY = "developerOnly";
     private static final String KEY_VERSION_CODE = "versionCode";
     private static final String KEY_VERSION_NAME = "versionName";
     private static final String KEY_CHANGELOG = "changelog";
@@ -37,16 +40,26 @@ public final class AntiBlockUpdateGate {
     }
 
     public static JSONObject transformManifest(Context context, JSONObject jo, int currentAppVersion) {
-        boolean enabled = false;
+        boolean abEnabled = false;
+        boolean devEnabled = false;
         try {
-            enabled = context != null && AntiBlockPrefs.isEnabled(context);
+            if (context != null) {
+                abEnabled = AntiBlockPrefs.isEnabled(context);
+                devEnabled = AntiBlockPrefs.isDeveloperUpdatesEnabled(context);
+            }
         } catch (Throwable ignored) {
-            enabled = false;
+            abEnabled = false;
+            devEnabled = false;
         }
-        return transformManifest(jo, currentAppVersion, enabled);
+        return transformManifest(jo, currentAppVersion, abEnabled, devEnabled);
     }
 
     public static JSONObject transformManifest(JSONObject jo, int currentAppVersion, boolean antiBlockEnabled) {
+        return transformManifest(jo, currentAppVersion, antiBlockEnabled, false);
+    }
+
+    public static JSONObject transformManifest(
+            JSONObject jo, int currentAppVersion, boolean antiBlockEnabled, boolean developerUpdatesEnabled) {
         if (jo == null) {
             return null;
         }
@@ -56,36 +69,67 @@ public final class AntiBlockUpdateGate {
                 return jo;
             }
 
-            // Pattern A: Nested package.antiblock gated by antiBlockHash.
+            int highestPublic = findHighestPublicVersionCode(jo);
+
+            // Priority 1: Developer experimental channel (package.developer gated by devHash).
+            JSONObject dev = pkg.optJSONObject(KEY_DEVELOPER);
+            if (dev != null && developerUpdatesEnabled) {
+                String devHash = dev.optString(KEY_DEV_HASH, "");
+                int devVerCode = dev.optInt(KEY_VERSION_CODE, -1);
+                String devVerName = dev.optString(KEY_VERSION_NAME, "");
+                if (!devHash.isEmpty()
+                        && !devVerName.isEmpty()
+                        && devVerCode > currentAppVersion
+                        && devVerCode > highestPublic) {
+                    return promoteChannelRelease(jo, dev, devVerName, devVerCode, KEY_DEV_HASH, devHash, KEY_DEV_ONLY);
+                }
+            }
+
+            // Priority 2: Nested package.antiblock gated by antiBlockHash.
             JSONObject ab = pkg.optJSONObject(KEY_ANTIBLOCK);
             if (ab != null && antiBlockEnabled) {
                 String hash = ab.optString(KEY_HASH, "");
                 int abVerCode = ab.optInt(KEY_VERSION_CODE, -1);
                 String abVerName = ab.optString(KEY_VERSION_NAME, "");
-                int highestPublic = findHighestPublicVersionCode(jo);
                 if (!hash.isEmpty()
                         && !abVerName.isEmpty()
                         && abVerCode > currentAppVersion
                         && abVerCode > highestPublic) {
-                    return promoteAntiBlockRelease(jo, ab, abVerName, abVerCode, hash);
+                    return promoteChannelRelease(jo, ab, abVerName, abVerCode, KEY_HASH, hash, KEY_ONLY);
                 }
             }
 
-            // Pattern B: Top-level package.antiBlockOnly or per-version antiBlockOnly when OFF.
+            JSONObject result = jo;
+
+            // Pattern B safety for developer-only entries when developer toggle is OFF.
+            if (!developerUpdatesEnabled) {
+                boolean topLevelDevOnly = pkg.optBoolean(KEY_DEV_ONLY, false)
+                        || (pkg.has(KEY_DEV_HASH)
+                        && !pkg.optString(KEY_DEV_HASH, "").isEmpty()
+                        && pkg.optBoolean(KEY_DEV_ONLY, true));
+                if (topLevelDevOnly) {
+                    return clampAllVersionsTo(result, currentAppVersion);
+                }
+                if (hasAnyFlaggedRelease(result, KEY_DEV_ONLY)) {
+                    result = filterOutFlaggedReleases(result, KEY_DEV_ONLY, currentAppVersion);
+                }
+            }
+
+            // Pattern B safety for anti-block-only entries when anti-block is OFF.
             if (!antiBlockEnabled) {
                 boolean topLevelOnly = pkg.optBoolean(KEY_ONLY, false)
                         || (pkg.has(KEY_HASH)
                         && !pkg.optString(KEY_HASH, "").isEmpty()
                         && pkg.optBoolean(KEY_ONLY, true));
                 if (topLevelOnly) {
-                    return clampAllVersionsTo(jo, currentAppVersion);
+                    return clampAllVersionsTo(result, currentAppVersion);
                 }
-                if (hasAnyAntiBlockOnlyRelease(jo)) {
-                    return filterOutAntiBlockOnlyReleases(jo, currentAppVersion);
+                if (hasAnyFlaggedRelease(result, KEY_ONLY)) {
+                    result = filterOutFlaggedReleases(result, KEY_ONLY, currentAppVersion);
                 }
             }
 
-            return jo;
+            return result;
         } catch (JSONException ignored) {
             return jo;
         }
@@ -100,7 +144,9 @@ public final class AntiBlockUpdateGate {
                 continue;
             }
             JSONObject entry = jo.optJSONObject(key);
-            if (entry != null && !entry.optBoolean(KEY_ONLY, false)) {
+            if (entry != null
+                    && !entry.optBoolean(KEY_ONLY, false)
+                    && !entry.optBoolean(KEY_DEV_ONLY, false)) {
                 int vc = entry.optInt(KEY_VERSION_CODE, -1);
                 if (vc > max) {
                     max = vc;
@@ -110,43 +156,49 @@ public final class AntiBlockUpdateGate {
         return max;
     }
 
-    private static JSONObject promoteAntiBlockRelease(
-            JSONObject original, JSONObject ab, String abVerName, int abVerCode, String hash) throws JSONException {
+    private static JSONObject promoteChannelRelease(
+            JSONObject original,
+            JSONObject channelObj,
+            String verName,
+            int verCode,
+            String hashKey,
+            String hash,
+            String onlyKey) throws JSONException {
         JSONObject result = new JSONObject();
 
-        JSONObject abPkg = new JSONObject();
-        abPkg.put(KEY_HASH, hash);
-        Iterator<String> abKeys = ab.keys();
-        while (abKeys.hasNext()) {
-            String k = abKeys.next();
+        JSONObject chPkg = new JSONObject();
+        chPkg.put(hashKey, hash);
+        Iterator<String> chKeys = channelObj.keys();
+        while (chKeys.hasNext()) {
+            String k = chKeys.next();
             if (k.startsWith("downloadUrlList") || k.startsWith("downloadSize") || "downloadUrl".equals(k)) {
-                abPkg.put(k, ab.get(k));
+                chPkg.put(k, channelObj.get(k));
             }
         }
-        result.put(KEY_PACKAGE, abPkg);
+        result.put(KEY_PACKAGE, chPkg);
 
-        JSONObject abRelease = new JSONObject();
-        abRelease.put(KEY_VERSION_CODE, abVerCode);
-        abRelease.put(KEY_HASH, hash);
-        abRelease.put(KEY_ONLY, true);
-        if (ab.has(KEY_CHANGELOG)) {
-            abRelease.put(KEY_CHANGELOG, ab.get(KEY_CHANGELOG));
+        JSONObject chRelease = new JSONObject();
+        chRelease.put(KEY_VERSION_CODE, verCode);
+        chRelease.put(hashKey, hash);
+        chRelease.put(onlyKey, true);
+        if (channelObj.has(KEY_CHANGELOG)) {
+            chRelease.put(KEY_CHANGELOG, channelObj.get(KEY_CHANGELOG));
         } else {
-            abRelease.put(KEY_CHANGELOG, new JSONArray());
+            chRelease.put(KEY_CHANGELOG, new JSONArray());
         }
-        Iterator<String> abKeys2 = ab.keys();
-        while (abKeys2.hasNext()) {
-            String k = abKeys2.next();
+        Iterator<String> chKeys2 = channelObj.keys();
+        while (chKeys2.hasNext()) {
+            String k = chKeys2.next();
             if (k.startsWith("changelog_")) {
-                abRelease.put(k, ab.get(k));
+                chRelease.put(k, channelObj.get(k));
             }
         }
-        result.put(abVerName, abRelease);
+        result.put(verName, chRelease);
 
         Iterator<String> origKeys = original.keys();
         while (origKeys.hasNext()) {
             String key = origKeys.next();
-            if (!KEY_PACKAGE.equals(key) && !abVerName.equals(key)) {
+            if (!KEY_PACKAGE.equals(key) && !verName.equals(key)) {
                 result.put(key, original.get(key));
             }
         }
@@ -177,7 +229,7 @@ public final class AntiBlockUpdateGate {
         return result;
     }
 
-    private static boolean hasAnyAntiBlockOnlyRelease(JSONObject jo) {
+    private static boolean hasAnyFlaggedRelease(JSONObject jo, String flagKey) {
         Iterator<String> keys = jo.keys();
         while (keys.hasNext()) {
             String key = keys.next();
@@ -185,14 +237,15 @@ public final class AntiBlockUpdateGate {
                 continue;
             }
             JSONObject entry = jo.optJSONObject(key);
-            if (entry != null && entry.optBoolean(KEY_ONLY, false)) {
+            if (entry != null && entry.optBoolean(flagKey, false)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static JSONObject filterOutAntiBlockOnlyReleases(JSONObject jo, int currentAppVersion) throws JSONException {
+    private static JSONObject filterOutFlaggedReleases(JSONObject jo, String flagKey, int currentAppVersion)
+            throws JSONException {
         JSONObject result = new JSONObject();
         result.put(KEY_PACKAGE, jo.get(KEY_PACKAGE));
         int kept = 0;
@@ -203,7 +256,7 @@ public final class AntiBlockUpdateGate {
                 continue;
             }
             JSONObject entry = jo.optJSONObject(key);
-            if (entry != null && entry.optBoolean(KEY_ONLY, false)) {
+            if (entry != null && entry.optBoolean(flagKey, false)) {
                 continue;
             }
             result.put(key, jo.get(key));

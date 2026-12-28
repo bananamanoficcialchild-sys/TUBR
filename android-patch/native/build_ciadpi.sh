@@ -53,7 +53,22 @@ assert "void clear_params(char *line, char **argv)" in main_src, "clear_params s
 with open(main_path, "w", encoding="utf-8") as f:
     f.write(main_src)
 
-# 2. Patch proxy.c: guard SIGINT/SIGTERM handlers under #ifndef ANDROID_JNI.
+# 2. Patch conev.h: track per-connection post-connect MSS/WCLAMP release flags.
+conev_path = os.path.join(src_dir, "conev.h")
+with open(conev_path, "r", encoding="utf-8") as f:
+    conev_src = f.read()
+
+mark_line = "    bool mark; //"
+assert conev_src.count(mark_line) == 1, "Could not find unique mark field in conev.h"
+conev_src = conev_src.replace(
+    mark_line,
+    mark_line + "\n    bool tubr_wclamp_released;\n    bool tubr_mss_restored;",
+    1,
+)
+with open(conev_path, "w", encoding="utf-8") as f:
+    f.write(conev_src)
+
+# 3. Patch proxy.c: guard SIGINT/SIGTERM handlers under #ifndef ANDROID_JNI and wire post-connect MSS/WCLAMP.
 proxy_path = os.path.join(src_dir, "proxy.c")
 with open(proxy_path, "r", encoding="utf-8") as f:
     proxy_src = f.read()
@@ -65,6 +80,72 @@ proxy_src = proxy_src.replace(
     "#ifndef ANDROID_JNI\n" + sig_block + "\n#endif",
     1,
 )
+
+srv_decl = "int server_fd, res_fds[RFD_COUNT];"
+assert proxy_src.count(srv_decl) == 1, "Could not find unique server_fd decl in proxy.c"
+proxy_src = proxy_src.replace(
+    srv_decl,
+    srv_decl + "\nextern int g_tubr_post_mss;\nextern int g_tubr_post_wclamp;",
+    1,
+)
+
+on_conn_anchor = "        val->cb = &on_tunnel;\n        val->pair->cb = &on_tunnel;"
+assert proxy_src.count(on_conn_anchor) == 1, "Could not find unique on_connect cb anchor in proxy.c"
+on_conn_hook = (
+    "#ifdef ANDROID_JNI\n"
+    "        if (g_tubr_post_mss > 0) {\n"
+    "#ifdef TCP_MAXSEG\n"
+    "            int tubr_mss = g_tubr_post_mss;\n"
+    "            setsockopt(val->fd, IPPROTO_TCP, TCP_MAXSEG, (const char *)&tubr_mss, sizeof(tubr_mss));\n"
+    "#endif\n"
+    "        }\n"
+    "        if (g_tubr_post_wclamp > 0) {\n"
+    "#ifdef TCP_WINDOW_CLAMP\n"
+    "            int tubr_wc = g_tubr_post_wclamp;\n"
+    "            setsockopt(val->fd, IPPROTO_TCP, TCP_WINDOW_CLAMP, (const char *)&tubr_wc, sizeof(tubr_wc));\n"
+    "#endif\n"
+    "            int tubr_rbuf = g_tubr_post_wclamp * 2;\n"
+    "            setsockopt(val->fd, SOL_SOCKET, SO_RCVBUF, (const char *)&tubr_rbuf, sizeof(tubr_rbuf));\n"
+    "        }\n"
+    "#endif\n"
+    + on_conn_anchor
+)
+proxy_src = proxy_src.replace(on_conn_anchor, on_conn_hook, 1)
+
+recv_anchor = "        n = tcp_recv_hook(pool, val, buff);\n        if (n == 0) break;\n        if (n < 0 ) return -1;"
+assert proxy_src.count(recv_anchor) == 1, "Could not find unique tcp_recv_hook anchor in proxy.c"
+recv_hook = (
+    recv_anchor + "\n"
+    "#ifdef ANDROID_JNI\n"
+    "        if (val->flag == FLAG_CONN && g_tubr_post_wclamp > 0 && !val->tubr_wclamp_released && val->recv_count >= 20480) {\n"
+    "#ifdef TCP_WINDOW_CLAMP\n"
+    "            int tubr_big_wc = 262144;\n"
+    "            setsockopt(val->fd, IPPROTO_TCP, TCP_WINDOW_CLAMP, (const char *)&tubr_big_wc, sizeof(tubr_big_wc));\n"
+    "#endif\n"
+    "            int tubr_big_rbuf = 262144;\n"
+    "            setsockopt(val->fd, SOL_SOCKET, SO_RCVBUF, (const char *)&tubr_big_rbuf, sizeof(tubr_big_rbuf));\n"
+    "            val->tubr_wclamp_released = true;\n"
+    "        }\n"
+    "#endif"
+)
+proxy_src = proxy_src.replace(recv_anchor, recv_hook, 1)
+
+send_anchor = "        ssize_t sn = tcp_send_hook(pool, pair, buff, &n, &wait);\n        if (sn < 0) {\n            return -1;\n        }"
+assert proxy_src.count(send_anchor) == 1, "Could not find unique tcp_send_hook anchor in proxy.c"
+send_hook = (
+    send_anchor + "\n"
+    "#ifdef ANDROID_JNI\n"
+    "        if (pair->flag == FLAG_CONN && g_tubr_post_mss > 0 && !pair->tubr_mss_restored && sn > 0) {\n"
+    "#ifdef TCP_MAXSEG\n"
+    "            int tubr_def_mss = 1460;\n"
+    "            setsockopt(pair->fd, IPPROTO_TCP, TCP_MAXSEG, (const char *)&tubr_def_mss, sizeof(tubr_def_mss));\n"
+    "#endif\n"
+    "            pair->tubr_mss_restored = true;\n"
+    "        }\n"
+    "#endif"
+)
+proxy_src = proxy_src.replace(send_anchor, send_hook, 1)
+
 with open(proxy_path, "w", encoding="utf-8") as f:
     f.write(proxy_src)
 PY

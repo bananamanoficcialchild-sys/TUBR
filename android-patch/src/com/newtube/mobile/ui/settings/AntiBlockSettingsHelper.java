@@ -77,6 +77,30 @@ public final class AntiBlockSettingsHelper {
         );
         strategyRow.keywords("strategy bypass dpi auto tune ciadpi sni " + s.extraKeywords);
         rows.add(strategyRow);
+
+        if (com.newtube.mobile.ui.common.AntiBlockBuildFlags.isDeveloperBuild()) {
+            SettingsRow benchRow = SettingsRow.action(
+                    s.benchRowTitle,
+                    s.benchRowSummary,
+                    page -> AntiBlockBenchmark.showConfirmAndRun(
+                            page != null && page.isAdded() ? page.getActivity() : resolveUiContext(context),
+                            page != null ? page : getActivePage())
+            );
+            benchRow.keywords("benchmark test export json stats developer experimental dpi " + s.extraKeywords);
+            rows.add(benchRow);
+        }
+    }
+
+    public static void appendDeveloperUpdatesRow(final Context context, List<SettingsRow> rows) {
+        AntiBlockStrings.Pack s = AntiBlockStrings.get(context);
+        SettingsRow devRow = SettingsRow.toggle(
+                s.devUpdatesTitle,
+                s.devUpdatesSummary,
+                () -> AntiBlockPrefs.isDeveloperUpdatesEnabled(context),
+                on -> AntiBlockPrefs.setDeveloperUpdatesEnabled(context, on)
+        );
+        devRow.keywords("developer experimental beta updates channel benchmark " + s.extraKeywords);
+        rows.add(devRow);
     }
 
     public static void appendShortsPlaybackRow(final Context context, List<SettingsRow> rows) {

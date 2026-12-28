@@ -10,9 +10,14 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.20'
+        default: 'v1.0.21'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
+        type: boolean
+        required: false
+        default: false
+      developer_only:
+        description: 'Experimental developer build gated behind Settings -> Advanced -> Developer updates (package.developer in tubr.json)'
         type: boolean
         required: false
         default: false
@@ -98,7 +103,8 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.21' }}
+          DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -108,7 +114,11 @@ jobs:
           IFS='.' read -r MAJ MIN PAT <<< "$NEW_VER"
           VER_CODE=$((MAJ * 10000 + MIN * 100 + PAT))
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          echo "Using build-tools: $BUILD_TOOLS (versionCode=$VER_CODE, versionName=$NEW_VER)"
+          DEV_FLAG=""
+          if [ "$DEVELOPER_ONLY" = "true" ]; then
+            DEV_FLAG="--developer-build"
+          fi
+          echo "Using build-tools: $BUILD_TOOLS (versionCode=$VER_CODE, versionName=$NEW_VER, developer_only=$DEVELOPER_ONLY)"
 
           for ABI in arm64-v8a armeabi-v7a x86 universal; do
             IN="$RUNNER_TEMP/base/NewTube_${BASE_VER}_${ABI}.apk"
@@ -129,7 +139,8 @@ jobs:
               --build-tools "$BUILD_TOOLS" \
               --keystore "$RUNNER_TEMP/tubr-release.keystore" \
               --version-code "$VER_CODE" \
-              --version-name "$NEW_VER"
+              --version-name "$NEW_VER" \
+              $DEV_FLAG
 
             "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT" | grep -E "Verifies|SHA-256 digest:"
             BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$OUT")"
@@ -175,7 +186,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.21' }}
+          DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -183,17 +195,20 @@ jobs:
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            python3 -c 'import os, subprocess; bver = os.environ["BASE_TAG"].lstrip("v"); ver = os.environ["NEW_TAG"].lstrip("v"); maj, mn, pt = [int(x) for x in ver.split(".")]; code = str(maj * 10000 + mn * 100 + pt); tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk"); orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk"); prev = os.environ.get("PREV_TUBR_X86", "").strip(); cmd = ["python3", "android-patch/emulator_e2e.py", "--apk", tubr, "--pkg", "io.github.bananamanoficcialchild.tubr", "--expected-label", "Tubr", "--expected-version-code", code, "--expected-version-name", ver, "--coexist-apk", orig] + (["--upgrade-from-apk", prev] if prev and os.path.isfile(prev) else []); subprocess.run(cmd, check=True)'
+            python3 -c 'import os, subprocess; bver = os.environ["BASE_TAG"].lstrip("v"); ver = os.environ["NEW_TAG"].lstrip("v"); maj, mn, pt = [int(x) for x in ver.split(".")]; code = str(maj * 10000 + mn * 100 + pt); tubr = os.path.join(os.environ["RUNNER_TEMP"], "out", f"TUBR_{ver}_x86.apk"); orig = os.path.join(os.environ["RUNNER_TEMP"], "base", f"NewTube_{bver}_x86.apk"); prev = os.environ.get("PREV_TUBR_X86", "").strip(); dev = os.environ.get("DEVELOPER_ONLY", "false").lower() == "true"; cmd = ["python3", "android-patch/emulator_e2e.py", "--apk", tubr, "--pkg", "io.github.bananamanoficcialchild.tubr", "--expected-label", "Tubr", "--expected-version-code", code, "--expected-version-name", ver, "--coexist-apk", orig] + (["--upgrade-from-apk", prev] if prev and os.path.isfile(prev) else []) + (["--developer-build"] if dev else []); subprocess.run(cmd, check=True)'
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.21' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
+          DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
+          DEV_HASH="dev-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
           echo "ANTI_BLOCK_HASH=$ANTI_BLOCK_HASH" >> "$GITHUB_ENV"
-          echo "Computed antiBlockHash: $ANTI_BLOCK_HASH (antiblock_only=$ANTIBLOCK_ONLY)"
-          ANTI_BLOCK_HASH="$ANTI_BLOCK_HASH" python3 - <<'PY'
+          echo "DEV_HASH=$DEV_HASH" >> "$GITHUB_ENV"
+          echo "Computed hashes: ab=$ANTI_BLOCK_HASH dev=$DEV_HASH (antiblock_only=$ANTIBLOCK_ONLY developer_only=$DEVELOPER_ONLY)"
+          ANTI_BLOCK_HASH="$ANTI_BLOCK_HASH" DEV_HASH="$DEV_HASH" python3 - <<'PY'
           import json, os
 
           base = os.environ["RUNNER_TEMP"]
@@ -202,7 +217,9 @@ jobs:
           maj, min_, pat = [int(x) for x in ver.split(".")]
           ver_code = maj * 10000 + min_ * 100 + pat
           ab_only = os.environ.get("ANTIBLOCK_ONLY", "false").lower() == "true"
+          dev_only = os.environ.get("DEVELOPER_ONLY", "false").lower() == "true"
           ab_hash = os.environ["ANTI_BLOCK_HASH"]
+          dev_hash = os.environ["DEV_HASH"]
 
           with open(os.path.join(base, "base", "tubr.json"), "r", encoding="utf-8-sig") as f:
               old = json.load(f)
@@ -221,7 +238,24 @@ jobs:
               "downloadSize": os.path.getsize(os.path.join(out_dir, f"TUBR_{ver}_universal.apk")),
           }
 
-          if ab_only and "package" in old:
+          if dev_only and "package" in old:
+              changelog = [
+                  f"Developer experimental build ({dev_hash}): only users who enable Settings -> Advanced -> Developer updates receive this update.",
+                  "Includes exhaustive ~80-technique non-root anti-DPI benchmark across 10 families (no slowness cutoff, accepts >= 1 KB/s).",
+                  "Includes native post-connect kernel MSS/WCLAMP hooks, non-root ICMP AutoTTL probe, RFC 7685 TLS padding before SNI, 12 KB fresh-TCP chunking, DNS-over-TCP (TCP:53) diagnostics, and Cloudflare WARP/AWG/MASQUE reachability probes.",
+                  "Exports full JSON statistics report to Downloads/tubr_benchmark_v2_*.json with Share button."
+              ]
+              updated = json.loads(json.dumps(old))
+              dev_entry = {
+                  "versionName": ver,
+                  "versionCode": ver_code,
+                  "devHash": dev_hash,
+                  "developerOnly": True,
+                  "changelog": changelog,
+              }
+              dev_entry.update(pkg)
+              updated.setdefault("package", {})["developer"] = dev_entry
+          elif ab_only and "package" in old:
               changelog = [
                   f"Anti-block-only update ({ab_hash}): only users with Anti-block enabled receive this update.",
                   "Updated embedded ciadpi DPI bypass engine & encrypted DoH strategies."
@@ -237,10 +271,10 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Shorts now pause immediately whenever the screen turns off, the device is locked, you switch apps/Home, or you navigate away to another tab or screen (both Shorts tab and Shorts opened in the main player).",
-                  "Added an opt-in \"Background Shorts playback\" toggle in Playback settings (OFF by default, localized across all 14 languages + English) if you ever want Shorts to keep playing off-screen.",
-                  "Regular (non-Short) videos keep full background audio and Picture-in-Picture unchanged.",
-                  "Includes everything from v1.0.19 (resilient Shorts feed + playback recovery and smart 1-Short-ahead preload)."
+                  "Added opt-in \"Developer updates\" toggle in Settings -> Advanced (OFF by default, localized across all 14 languages + English) to receive experimental anti-block & benchmark builds without affecting normal users.",
+                  "Added DNS-over-TCP (TCP:53) fallback inside DoHResolver for networks that hijack UDP:53 and block DoH/DoT.",
+                  "Added native post-connect TCP_MAXSEG / TCP_WINDOW_CLAMP hooks and non-root ICMP AutoTTL support inside libciadpi.so.",
+                  "Normal users see zero experimental benchmark clutter and keep everything from v1.0.20 (auto-pausing Shorts when off-screen, Top 5 fast strategies, bottom accent bar, outward T rays, 9 themes, 14-language UI & Settings)."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -263,11 +297,42 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.21' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
+          DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
-          if [ "$ANTIBLOCK_ONLY" = "true" ] && [ -n "${LATEST_PUBLIC_TAG:-}" ]; then
+          if [ "$DEVELOPER_ONLY" = "true" ] && [ -n "${LATEST_PUBLIC_TAG:-}" ]; then
+            NOTES="$(cat <<EOF
+          ### TUBR \`$VER\` — Developer Experimental Anti-DPI Benchmark (\`$DEV_HASH\`)
+          - **Developer-only release:** attached under \`package.developer\` in \`$LATEST_PUBLIC_TAG\`'s \`tubr.json\`.
+          - **Normal users will NEVER receive this update** unless they explicitly turn ON **Settings → Advanced → Developer updates**.
+          - Tests **86 proven non-root bypass techniques across 10 families** (no slowness disqualification: accepts \`>= 1 KB/s\`), runs **DNS matrix** (DoH / DoT / **TCP:53** / System / IPv6), **non-root ICMP AutoTTL** hop measurement, and **Cloudflare WARP / AWG / MASQUE** reachability probes.
+          - Exports full statistics to \`Downloads/tubr_benchmark_v2_*.json\` with one-tap **Share JSON**.
+
+          ### Direct Downloads (Developer Experimental)
+          - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
+          - **Universal:** \`TUBR_${VER}_universal.apk\`
+          EOF
+          )"
+            if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
+              gh release upload "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber \
+                "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/tubr.json"
+              gh release edit "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --latest=false --title "TUBR $VER (Developer Experimental)" --notes "$NOTES"
+            else
+              gh release create "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --latest=false --title "TUBR $VER (Developer Experimental)" --notes "$NOTES" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
+                "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/tubr.json"
+            fi
+            gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
+          elif [ "$ANTIBLOCK_ONLY" = "true" ] && [ -n "${LATEST_PUBLIC_TAG:-}" ]; then
             NOTES="$(cat <<EOF
           ### TUBR Anti-block-only update (\`$ANTI_BLOCK_HASH\`)
           - Attached under \`package.antiblock\` in \`$LATEST_PUBLIC_TAG\`'s \`tubr.json\`.
@@ -293,21 +358,16 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Auto-Pause Shorts When Off-Screen
-          - **Instant off-screen Shorts pause:** Shorts now pause immediately when the screen turns off, the device is locked, you press Home / switch apps, or you switch away to another tab or screen.
-          - **Covers both Shorts players:** enforced in both the **Shorts tab** (\`ShortsFeedController\` / \`MobileBrowseActivity\`) and **Shorts opened in the main video player** (\`MobilePlaybackActivity\`, disabling background audio & PiP for Shorts only).
-          - **Opt-in toggle in Playback settings:** added **Background Shorts playback** (**OFF by default**, localized across all 14 languages + English) so you can allow Shorts to keep playing off-screen only if you choose.
-          - **Regular videos untouched:** non-Short videos keep full background audio, Picture-in-Picture, and existing playback / Anti-block behavior unchanged.
-          - **Everything from \`v1.0.19\` preserved:** resilient 3-tier Shorts feed fetch + playback recovery, smart 1-Short-ahead preload (current Short always loads first on bad Wi-Fi), outward-facing dyadic radial **T** rays on launch, bottom bar accent progress behind crisp white icons, background keepalive (\`AntiBlockKeepaliveService\`), saved Wi-Fi / per-network auto-rescan (up to 20 networks), Top 5 MegaFon winners (\`step_split_wide\` default), 9 themes, Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### What's New in **Tubr \`$VER\`** — Developer Updates Channel & Anti-DPI Foundation
+          - **Opt-in Developer updates toggle:** added **Settings → Advanced → Developer updates** (**OFF by default**, localized across all 14 languages + English). Only users who explicitly enable this toggle receive experimental benchmark & anti-DPI builds; normal users stay on clean public releases.
+          - **Clean normal-user build:** zero experimental benchmark clutter in Settings, keeping the fast Top 5 production strategies and full **v1.0.20** feature set unchanged.
+          - **DNS-over-TCP (\`TCP:53\`) fallback:** added RFC 1035 TCP DNS fallback inside \`DoHResolver\` for networks that hijack UDP:53 and block DoH/DoT.
+          - **Native kernel hook foundation:** added post-connect \`TCP_MAXSEG\` / \`TCP_WINDOW_CLAMP\` hooks and non-root ICMP \`AutoTTL\` probe inside \`libciadpi.so\`.
+          - **Permanent signing key:** SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`.
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
-
-          ### Verified Before Release
-          - All **20** unit & host \`libciadpi.so\` tests (including \`testShortsOffScreenPausePolicy\` checking policy matrix, default-OFF opt-in, and all 15 \`AntiBlockStrings\` packs) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
-          - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.19\` → \`$VER\`, compact bottom-nav height guard, \`AntiBlockKeepaliveService\` start/stop, real video launch, live Shorts feed + playback check with Anti-block ON, English + Russian Settings verified.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

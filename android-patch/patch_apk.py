@@ -159,8 +159,22 @@ def hook_player_pages(unpacked):
             count=1,
         )
 
+    def tx_advanced(body):
+        anchor = "    new-instance v1, Lcom/newtube/mobile/ui/settings/SettingsPages$Page;\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique SettingsPages$Page anchor in PlayerPages.advanced")
+        inject = (
+            "    invoke-static {p0, v0}, Lcom/newtube/mobile/ui/settings/AntiBlockSettingsHelper;->appendDeveloperUpdatesRow(Landroid/content/Context;Ljava/util/List;)V\n\n"
+        )
+        return body.replace(anchor, inject + anchor, 1)
+
     replace_method_region(path, "appendAdvancedNetworkRows(", tx_append)
     replace_method_region(path, "lambda$appendAdvancedNetworkRows$0(", tx_proxy)
+    replace_method_region(
+        path,
+        "public static advanced(Landroid/content/Context;)Lcom/newtube/mobile/ui/settings/SettingsPages$Page;",
+        tx_advanced,
+    )
 
 
 def hook_settings_pages_root(unpacked):
@@ -2262,6 +2276,23 @@ def hook_settings_translator(unpacked):
     replace_method_region(lu, "public setPreferredLanguage(Ljava/lang/String;)V", tx_lu)
 
 
+def patch_developer_build_flag(unpacked, enabled):
+    path = find_single(unpacked, "com/newtube/mobile/ui/common/AntiBlockBuildFlags.smali")
+
+    def tx(body):
+        old = "    const/4 v0, 0x0\n"
+        new = "    const/4 v0, 0x1\n"
+        if not enabled:
+            assert body.count(old) == 1, "Expected isDeveloperBuild() to default to 0x0"
+            return body
+        if body.count(old) != 1:
+            raise RuntimeError("Could not find unique const/4 v0, 0x0 in AntiBlockBuildFlags.isDeveloperBuild")
+        return body.replace(old, new, 1)
+
+    replace_method_region(path, "public static isDeveloperBuild()Z", tx)
+    print(f"  [flag] AntiBlockBuildFlags.isDeveloperBuild() = {enabled}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
@@ -2283,6 +2314,7 @@ def main():
     parser.add_argument("--settings-i18n-dir", default=None)
     parser.add_argument("--version-code", default="10000")
     parser.add_argument("--version-name", default="1.0.0")
+    parser.add_argument("--developer-build", action="store_true", default=False)
     args = parser.parse_args()
 
     ks_pass = os.environ.get(args.ks_pass_env) or "android"
@@ -2317,6 +2349,7 @@ def main():
         inject_locales(unpacked, args.locales_dir)
         inject_settings_i18n(unpacked, args.settings_i18n_dir)
 
+        patch_developer_build_flag(unpacked, args.developer_build)
         hook_mobile_main_application(unpacked)
         hook_okhttp_commons(unpacked)
         hook_media_http_client(unpacked)

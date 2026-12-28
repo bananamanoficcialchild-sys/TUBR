@@ -32,4 +32,19 @@ public class JSONArray {
         }
         throw new JSONException("Value is not a String at " + index);
     }
+
+    @Override
+    public String toString() {
+        StringBuilder sb = new StringBuilder();
+        sb.append('[');
+        for (int i = 0; i < mList.size(); i++) {
+            if (i > 0) sb.append(',');
+            Object v = mList.get(i);
+            if (v == null) sb.append("null");
+            else if (v instanceof String) sb.append(JSONObject.quote((String) v));
+            else sb.append(String.valueOf(v));
+        }
+        sb.append(']');
+        return sb.toString();
+    }
 }

@@ -37,6 +37,20 @@ public final class NativeCiadpi {
 
     private static native void nativeStop();
 
+    private static native int nativeProbeInboundTtl(String ipv4);
+
+    public static int probeInboundTtl(String ipv4) {
+        if (!sAvailable || ipv4 == null || ipv4.isEmpty()) {
+            return -1;
+        }
+        try {
+            return nativeProbeInboundTtl(ipv4);
+        } catch (Throwable t) {
+            safeLog("NativeCiadpi probeInboundTtl failed: " + t.getMessage());
+            return -1;
+        }
+    }
+
     private static void safeLog(String msg) {
         try {
             android.util.Log.i(TAG, msg);

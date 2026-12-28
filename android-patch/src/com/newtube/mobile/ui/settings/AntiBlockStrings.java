@@ -38,6 +38,17 @@ public final class AntiBlockStrings {
         public final String netSwitchAppliedFmt;
         public final String shortsBgTitle;
         public final String shortsBgSummary;
+        public final String devUpdatesTitle;
+        public final String devUpdatesSummary;
+        public final String benchRowTitle;
+        public final String benchRowSummary;
+        public final String benchDialogTitle;
+        public final String benchConfirmMsg;
+        public final String benchStart;
+        public final String benchRunningFmt;
+        public final String benchDoneTitle;
+        public final String benchShare;
+        public final String benchApplyBest;
 
         Pack(
                 String sectionHeader,
@@ -65,7 +76,18 @@ public final class AntiBlockStrings {
                 String netSwitchTestingFmt,
                 String netSwitchAppliedFmt,
                 String shortsBgTitle,
-                String shortsBgSummary) {
+                String shortsBgSummary,
+                String devUpdatesTitle,
+                String devUpdatesSummary,
+                String benchRowTitle,
+                String benchRowSummary,
+                String benchDialogTitle,
+                String benchConfirmMsg,
+                String benchStart,
+                String benchRunningFmt,
+                String benchDoneTitle,
+                String benchShare,
+                String benchApplyBest) {
             this.sectionHeader = sectionHeader;
             this.title = title;
             this.summary = summary;
@@ -92,6 +114,17 @@ public final class AntiBlockStrings {
             this.netSwitchAppliedFmt = netSwitchAppliedFmt;
             this.shortsBgTitle = shortsBgTitle;
             this.shortsBgSummary = shortsBgSummary;
+            this.devUpdatesTitle = devUpdatesTitle;
+            this.devUpdatesSummary = devUpdatesSummary;
+            this.benchRowTitle = benchRowTitle;
+            this.benchRowSummary = benchRowSummary;
+            this.benchDialogTitle = benchDialogTitle;
+            this.benchConfirmMsg = benchConfirmMsg;
+            this.benchStart = benchStart;
+            this.benchRunningFmt = benchRunningFmt;
+            this.benchDoneTitle = benchDoneTitle;
+            this.benchShare = benchShare;
+            this.benchApplyBest = benchApplyBest;
         }
     }
 
@@ -121,7 +154,18 @@ public final class AntiBlockStrings {
             "Network changed \u00b7 testing %1$d/%2$d: %3$s",
             "Network changed \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Background Shorts playback",
-            "Keep Shorts playing when the screen turns off or you switch away (off by default)"
+            "Keep Shorts playing when the screen turns off or you switch away (off by default)",
+            "Developer updates",
+            "Receive experimental anti-block builds and diagnostic tools. Off for normal users",
+            "Benchmark all techniques (export file)",
+            "Test ~80 proven DPI bypass techniques & export JSON statistics",
+            "Experimental Anti-DPI Benchmark",
+            "Tests ~80 non-root bypass techniques plus DNS/AutoTTL/WARP diagnostics (takes 3–6 min). Accepts slow passing strategies and saves a JSON report to Downloads.",
+            "Run benchmark",
+            "Testing %1$d/%2$d (%3$d passed): %4$s",
+            "Benchmark complete",
+            "Share JSON",
+            "Apply #1"
     );
 
     private static final Pack RU = new Pack(
@@ -150,7 +194,18 @@ public final class AntiBlockStrings {
             "Сеть изменилась \u00b7 тест %1$d/%2$d: %3$s",
             "Сеть изменилась \u2192 %1$s (%2$d мс, %3$d КБ/с)",
             "Фоновое воспроизведение Shorts",
-            "Не ставить Shorts на паузу при выключении экрана или переключении приложений (по умолчанию выкл.)"
+            "Не ставить Shorts на паузу при выключении экрана или переключении приложений (по умолчанию выкл.)",
+            "Обновления для разработчиков",
+            "Получать экспериментальные сборки антиблока и диагностику. Выключено для обычных пользователей",
+            "Бенчмарк всех техник (экспорт файла)",
+            "Проверить ~80 проверенных техник обхода DPI и сохранить JSON-статистику",
+            "Экспериментальный тест анти-DPI",
+            "Проверяет ~80 техник без root, а также DNS/AutoTTL/WARP диагностику (3–6 мин). Сохраняет даже медленные рабочие методы в JSON в Загрузки.",
+            "Запустить тест",
+            "Тест %1$d/%2$d (успешно %3$d): %4$s",
+            "Бенчмарк завершён",
+            "Поделиться JSON",
+            "Применить №1"
     );
 
     private static final Pack DE = new Pack(
@@ -179,7 +234,18 @@ public final class AntiBlockStrings {
             "Netzwerk gewechselt \u00b7 teste %1$d/%2$d: %3$s",
             "Netzwerk gewechselt \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Shorts im Hintergrund abspielen",
-            "Shorts weiterspielen, wenn der Bildschirm ausgeht oder du wechselst (standardmäßig aus)"
+            "Shorts weiterspielen, wenn der Bildschirm ausgeht oder du wechselst (standardmäßig aus)",
+            "Entwickler-Updates",
+            "Experimentelle Anti-Block-Builds und Diagnosetools erhalten. Für normale Nutzer aus",
+            "Alle Techniken testen (Datei exportieren)",
+            "~80 bewährte DPI-Umgehungstechniken testen & JSON-Statistik exportieren",
+            "Experimenteller Anti-DPI-Benchmark",
+            "Testet ~80 Techniken ohne Root sowie DNS/AutoTTL/WARP-Diagnose (3–6 Min.). Akzeptiert auch langsame funktionierende Strategien und speichert JSON in Downloads.",
+            "Benchmark starten",
+            "Teste %1$d/%2$d (%3$d ok): %4$s",
+            "Benchmark abgeschlossen",
+            "JSON teilen",
+            "#1 anwenden"
     );
 
     private static final Pack FR = new Pack(
@@ -208,7 +274,18 @@ public final class AntiBlockStrings {
             "Réseau changé \u00b7 test %1$d/%2$d : %3$s",
             "Réseau changé \u2192 %1$s (%2$d ms, %3$d Ko/s)",
             "Lecture des Shorts en arrière-plan",
-            "Continuer la lecture des Shorts lorsque l'écran s'éteint ou que vous quittez l'app (désactivé par défaut)"
+            "Continuer la lecture des Shorts lorsque l'écran s'éteint ou que vous quittez l'app (désactivé par défaut)",
+            "Mises à jour développeur",
+            "Recevoir les versions expérimentales anti-blocage et outils de diagnostic. Désactivé par défaut",
+            "Tester toutes les techniques (exporter)",
+            "Tester ~80 techniques anti-DPI éprouvées et exporter les stats JSON",
+            "Benchmark anti-DPI expérimental",
+            "Teste ~80 techniques sans root plus diagnostics DNS/AutoTTL/WARP (3–6 min). Garde aussi les méthodes lentes qui marchent et enregistre le JSON dans Téléchargements.",
+            "Lancer le test",
+            "Test %1$d/%2$d (%3$d réussis) : %4$s",
+            "Benchmark terminé",
+            "Partager JSON",
+            "Appliquer #1"
     );
 
     private static final Pack ES = new Pack(
@@ -237,7 +314,18 @@ public final class AntiBlockStrings {
             "Red cambiada \u00b7 test %1$d/%2$d: %3$s",
             "Red cambiada \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Reproducir Shorts en segundo plano",
-            "Mantener los Shorts reproduciéndose al apagar la pantalla o cambiar de app (desactivado por defecto)"
+            "Mantener los Shorts reproduciéndose al apagar la pantalla o cambiar de app (desactivado por defecto)",
+            "Actualizaciones de desarrollador",
+            "Recibir compilaciones experimentales antibloqueo y herramientas de diagnóstico. Desactivado por defecto",
+            "Probar todas las técnicas (exportar)",
+            "Probar ~80 técnicas anti-DPI probadas y exportar estadísticas JSON",
+            "Benchmark anti-DPI experimental",
+            "Prueba ~80 técnicas sin root más diagnósticos DNS/AutoTTL/WARP (3–6 min). Acepta métodos lentos que funcionen y guarda el JSON en Descargas.",
+            "Ejecutar prueba",
+            "Probando %1$d/%2$d (%3$d ok): %4$s",
+            "Prueba completada",
+            "Compartir JSON",
+            "Aplicar #1"
     );
 
     private static final Pack PT = new Pack(
@@ -266,7 +354,18 @@ public final class AntiBlockStrings {
             "Rede alterada \u00b7 teste %1$d/%2$d: %3$s",
             "Rede alterada \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Reproduzir Shorts em segundo plano",
-            "Continuar reproduzindo Shorts ao desligar a tela ou trocar de app (desativado por padrão)"
+            "Continuar reproduzindo Shorts ao desligar a tela ou trocar de app (desativado por padrão)",
+            "Atualizações de desenvolvedor",
+            "Receber compilações experimentais antibloqueio e ferramentas de diagnóstico. Desativado por padrão",
+            "Testar todas as técnicas (exportar)",
+            "Testar ~80 técnicas anti-DPI comprovadas e exportar estatísticas JSON",
+            "Benchmark anti-DPI experimental",
+            "Testa ~80 técnicas sem root e diagnósticos DNS/AutoTTL/WARP (3–6 min). Aceita métodos lentos que funcionam e salva o JSON em Downloads.",
+            "Iniciar teste",
+            "Testando %1$d/%2$d (%3$d ok): %4$s",
+            "Benchmark concluído",
+            "Compartilhar JSON",
+            "Aplicar #1"
     );
 
     private static final Pack IT = new Pack(
@@ -295,7 +394,18 @@ public final class AntiBlockStrings {
             "Rete cambiata \u00b7 test %1$d/%2$d: %3$s",
             "Rete cambiata \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Riproduzione Shorts in background",
-            "Continua a riprodurre gli Shorts quando lo schermo si spegne o cambi app (disattivato per impostazione predefinita)"
+            "Continua a riprodurre gli Shorts quando lo schermo si spegne o cambi app (disattivato per impostazione predefinita)",
+            "Aggiornamenti sviluppatore",
+            "Ricevi build sperimentali anti-blocco e strumenti diagnostici. Disattivato per gli utenti normali",
+            "Testa tutte le tecniche (esporta file)",
+            "Testa ~80 tecniche anti-DPI collaudate ed esporta statistiche JSON",
+            "Benchmark anti-DPI sperimentale",
+            "Testa ~80 tecniche senza root e diagnostica DNS/AutoTTL/WARP (3–6 min). Accetta anche metodi lenti funzionanti e salva il JSON in Download.",
+            "Avvia benchmark",
+            "Test %1$d/%2$d (%3$d ok): %4$s",
+            "Benchmark completato",
+            "Condividi JSON",
+            "Applica #1"
     );
 
     private static final Pack ZH = new Pack(
@@ -324,7 +434,18 @@ public final class AntiBlockStrings {
             "网络已切换 \u00b7 测试 %1$d/%2$d：%3$s",
             "网络已切换 \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "后台播放 Shorts",
-            "关闭屏幕或切换应用时继续播放 Shorts（默认关闭）"
+            "关闭屏幕或切换应用时继续播放 Shorts（默认关闭）",
+            "开发者更新",
+            "接收实验性反封锁版本和诊断工具（普通用户默认关闭）",
+            "测试全部技术（导出文件）",
+            "测试约 80 种已验证的 DPI 绕过技术并导出 JSON 统计",
+            "实验性反 DPI 基准测试",
+            "测试约 80 种免 root 技术以及 DNS/AutoTTL/WARP 诊断（约 3–6 分钟）。保留慢速可用方案并将 JSON 报告保存到下载目录。",
+            "开始测试",
+            "正在测试 %1$d/%2$d（已通过 %3$d）：%4$s",
+            "基准测试完成",
+            "分享 JSON",
+            "应用第 1 名"
     );
 
     private static final Pack JA = new Pack(
@@ -353,7 +474,18 @@ public final class AntiBlockStrings {
             "ネットワーク変更 \u00b7 テスト %1$d/%2$d: %3$s",
             "ネットワーク変更 \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Shortsのバックグラウンド再生",
-            "画面オフや他アプリへの切り替え時もShortsを再生し続ける（デフォルトはオフ）"
+            "画面オフや他アプリへの切り替え時もShortsを再生し続ける（デフォルトはオフ）",
+            "開発者向けアップデート",
+            "実験的なアンチブロックビルドと診断ツールを受け取る（通常ユーザーはオフ）",
+            "全テクニックを計測（ファイル出力）",
+            "実証済みの約80種のDPI回避手法をテストしてJSON統計を保存",
+            "実験的アンチDPIベンチマーク",
+            "root不要の約80手法とDNS/AutoTTL/WARP診断を実行（3〜6分）。低速でも動作する手法を含めDownloadsにJSONを保存します。",
+            "ベンチマーク実行",
+            "テスト中 %1$d/%2$d（成功 %3$d）: %4$s",
+            "ベンチマーク完了",
+            "JSONを共有",
+            "1位を適用"
     );
 
     private static final Pack KO = new Pack(
@@ -382,7 +514,18 @@ public final class AntiBlockStrings {
             "네트워크 변경 \u00b7 테스트 %1$d/%2$d: %3$s",
             "네트워크 변경 \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Shorts 백그라운드 재생",
-            "화면이 꺼지거나 다른 화면으로 이동해도 Shorts 계속 재생 (기본값: 꺼짐)"
+            "화면이 꺼지거나 다른 화면으로 이동해도 Shorts 계속 재생 (기본값: 꺼짐)",
+            "개발자 업데이트",
+            "실험적 차단 우회 빌드와 진단 도구를 받습니다. 일반 사용자는 꺼짐",
+            "모든 기술 벤치마크 (파일 내보내기)",
+            "검증된 ~80개 DPI 우회 기술을 테스트하고 JSON 통계 내보내기",
+            "실험적 Anti-DPI 벤치마크",
+            "루팅 없는 ~80개 기술 및 DNS/AutoTTL/WARP 진단을 테스트합니다 (3~6분). 느려도 동작하는 방식을 포함해 Downloads에 JSON으로 저장합니다.",
+            "벤치마크 실행",
+            "테스트 중 %1$d/%2$d (성공 %3$d): %4$s",
+            "벤치마크 완료",
+            "JSON 공유",
+            "1위 적용"
     );
 
     private static final Pack AR = new Pack(
@@ -411,7 +554,18 @@ public final class AntiBlockStrings {
             "تغيرت الشبكة \u00b7 اختبار %1$d/%2$d: %3$s",
             "تغيرت الشبكة \u2192 %1$s (%2$d مللي ثانية، %3$d كيلوبايت/ث)",
             "تشغيل Shorts في الخلفية",
-            "الاستمرار في تشغيل Shorts عند إطفاء الشاشة أو التبديل لتطبيق آخر (موقوف افتراضياً)"
+            "الاستمرار في تشغيل Shorts عند إطفاء الشاشة أو التبديل لتطبيق آخر (موقوف افتراضياً)",
+            "تحديثات المطوّرين",
+            "الحصول على إصدارات مكافحة الحجب التجريبية وأدوات التشخيص. متوقفة للمستخدمين العاديين",
+            "اختبار جميع التقنيات (تصدير ملف)",
+            "اختبار ~80 تقنية مثبتة لتجاوز DPI وتصدير إحصائيات JSON",
+            "اختبار Anti-DPI التجريبي",
+            "يختبر ~80 تقنية بدون روت مع تشخيص DNS/AutoTTL/WARP (3–6 دقائق). يقبل الطرق البطيئة العاملة ويحفظ تقرير JSON في التنزيلات.",
+            "بدء الاختبار",
+            "اختبار %1$d/%2$d (نجح %3$d): %4$s",
+            "اكتمل الاختبار",
+            "مشاركة JSON",
+            "تطبيق رقم 1"
     );
 
     private static final Pack TR = new Pack(
@@ -440,7 +594,18 @@ public final class AntiBlockStrings {
             "Ağ değişti \u00b7 test %1$d/%2$d: %3$s",
             "Ağ değişti \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Shorts arka plan oynatma",
-            "Ekran kapandığında veya başka uygulamaya geçtiğinizde Shorts oynatmaya devam et (varsayılan kapalı)"
+            "Ekran kapandığında veya başka uygulamaya geçtiğinizde Shorts oynatmaya devam et (varsayılan kapalı)",
+            "Geliştirici güncellemeleri",
+            "Deneysel engel aşma derlemelerini ve tanılama araçlarını al. Normal kullanıcılar için kapalı",
+            "Tüm teknikleri test et (dosya aktar)",
+            "~80 kanıtlanmış DPI aşma tekniğini test et ve JSON istatistiklerini dışa aktar",
+            "Deneysel Anti-DPI Testi",
+            "Root gerektirmeyen ~80 tekniği ve DNS/AutoTTL/WARP tanılamasını test eder (3–6 dk). Yavaş çalışan yöntemleri de kaydedip İndirilenler'e JSON olarak aktarır.",
+            "Testi başlat",
+            "Test %1$d/%2$d (%3$d geçti): %4$s",
+            "Test tamamlandı",
+            "JSON paylaş",
+            "#1 uygula"
     );
 
     private static final Pack UK = new Pack(
@@ -469,7 +634,18 @@ public final class AntiBlockStrings {
             "Мережа змінилася \u00b7 тест %1$d/%2$d: %3$s",
             "Мережа змінилася \u2192 %1$s (%2$d мс, %3$d КБ/с)",
             "Фонове відтворення Shorts",
-            "Не ставити Shorts на паузу при вимкненні екрана або перемиканні програм (типово вимк.)"
+            "Не ставити Shorts на паузу при вимкненні екрана або перемиканні програм (типово вимк.)",
+            "Оновлення для розробників",
+            "Отримувати експериментальні збірки антиблоку та діагностику. Вимкнено для звичайних користувачів",
+            "Бенчмарк усіх технік (експорт файлу)",
+            "Перевірити ~80 перевірених технік обходу DPI та зберегти JSON-статистику",
+            "Експериментальний тест анти-DPI",
+            "Перевіряє ~80 технік без root, а також DNS/AutoTTL/WARP діагностику (3–6 хв). Зберігає навіть повільні робочі методи у JSON в Завантаження.",
+            "Запустити тест",
+            "Тест %1$d/%2$d (успішно %3$d): %4$s",
+            "Бенчмарк завершено",
+            "Поділитися JSON",
+            "Застосувати №1"
     );
 
     private static final Pack PL = new Pack(
@@ -498,7 +674,18 @@ public final class AntiBlockStrings {
             "Zmiana sieci \u00b7 test %1$d/%2$d: %3$s",
             "Zmiana sieci \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "Odtwarzanie Shorts w tle",
-            "Odtwarzaj Shorts dalej po wyłączeniu ekranu lub przełączeniu aplikacji (domyślnie wył.)"
+            "Odtwarzaj Shorts dalej po wyłączeniu ekranu lub przełączeniu aplikacji (domyślnie wył.)",
+            "Aktualizacje dla programistów",
+            "Otrzymuj eksperymentalne kompilacje antybloku i narzędzia diagnostyczne. Wyłączone dla zwykłych użytkowników",
+            "Przetestuj wszystkie techniki (eksport)",
+            "Przetestuj ~80 sprawdzonych technik obejścia DPI i wyeksportuj statystyki JSON",
+            "Eksperymentalny benchmark Anti-DPI",
+            "Testuje ~80 technik bez root oraz diagnostykę DNS/AutoTTL/WARP (3–6 min). Akceptuje wolne działające metody i zapisuje JSON w Pobranych.",
+            "Uruchom test",
+            "Test %1$d/%2$d (%3$d ok): %4$s",
+            "Benchmark zakończony",
+            "Udostępnij JSON",
+            "Zastosuj #1"
     );
 
     private static final Pack HI = new Pack(
@@ -527,7 +714,18 @@ public final class AntiBlockStrings {
             "नेटवर्क बदला \u00b7 जाँच %1$d/%2$d: %3$s",
             "नेटवर्क बदला \u2192 %1$s (%2$d ms, %3$d KB/s)",
             "बैकग्राउंड में Shorts प्लेबैक",
-            "स्क्रीन बंद करने या अन्य ऐप पर जाने पर भी Shorts चलाते रहें (डिफ़ॉल्ट रूप से बंद)"
+            "स्क्रीन बंद करने या अन्य ऐप पर जाने पर भी Shorts चलाते रहें (डिफ़ॉल्ट रूप से बंद)",
+            "डेवलपर अपडेट",
+            "प्रायोगिक एंटी-ब्लॉक बिल्ड और डायग्नोस्टिक टूल प्राप्त करें। सामान्य उपयोगकर्ताओं के लिए बंद",
+            "सभी तकनीकों का बेंचमार्क (फ़ाइल निर्यात)",
+            "~80 सिद्ध DPI बाईपास तकनीकों का परीक्षण करें और JSON आँकड़े सहेजें",
+            "प्रायोगिक एंटी-DPI बेंचमार्क",
+            "बिना रूट ~80 तकनीकों और DNS/AutoTTL/WARP डायग्नोस्टिक्स का परीक्षण करता है (3–6 मिनट)। धीमी काम करने वाली विधियों को भी स्वीकार कर Downloads में JSON सहेजता है।",
+            "बेंचमार्क चलाएँ",
+            "जाँच %1$d/%2$d (%3$d सफल): %4$s",
+            "बेंचमार्क पूरा हुआ",
+            "JSON साझा करें",
+            "#1 लागू करें"
     );
 
     private AntiBlockStrings() {

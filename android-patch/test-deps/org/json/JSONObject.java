@@ -55,6 +55,27 @@ public class JSONObject {
         return mMap.get(name);
     }
 
+    public int getInt(String name) throws JSONException {
+        Object v = get(name);
+        if (v instanceof Number) return ((Number) v).intValue();
+        if (v instanceof String) {
+            try { return Integer.parseInt((String) v); } catch (NumberFormatException ignored) {}
+        }
+        throw new JSONException("Value for " + name + " is not int");
+    }
+
+    public String getString(String name) throws JSONException {
+        Object v = get(name);
+        if (v instanceof String) return (String) v;
+        throw new JSONException("Value for " + name + " is not String");
+    }
+
+    public JSONArray getJSONArray(String name) throws JSONException {
+        Object v = get(name);
+        if (v instanceof JSONArray) return (JSONArray) v;
+        throw new JSONException("Value for " + name + " is not JSONArray");
+    }
+
     public JSONObject getJSONObject(String name) throws JSONException {
         Object v = get(name);
         if (v instanceof JSONObject) {
@@ -110,6 +131,10 @@ public class JSONObject {
         return mMap.keySet().iterator();
     }
 
+    public String toString(int indentFactor) throws JSONException {
+        return toString();
+    }
+
     @Override
     public String toString() {
         if (mMap.isEmpty()) {
@@ -130,7 +155,7 @@ public class JSONObject {
         return sb.toString();
     }
 
-    private static String quote(String s) {
+    static String quote(String s) {
         StringBuilder sb = new StringBuilder(s.length() + 2);
         sb.append('"');
         for (int i = 0; i < s.length(); i++) {
@@ -196,6 +221,25 @@ public class JSONObject {
             }
         }
 
+        JSONArray parseArray() throws JSONException {
+            JSONArray arr = new JSONArray();
+            expect('[');
+            skipWs();
+            if (!eof() && s.charAt(pos) == ']') {
+                pos++;
+                return arr;
+            }
+            while (true) {
+                skipWs();
+                arr.put(parseValue());
+                skipWs();
+                if (eof()) throw new JSONException("Unterminated array");
+                char c = s.charAt(pos++);
+                if (c == ']') return arr;
+                if (c != ',') throw new JSONException("Expected ',' or ']' at " + (pos - 1));
+            }
+        }
+
         String parseString() throws JSONException {
             expect('"');
             StringBuilder sb = new StringBuilder();
@@ -222,6 +266,7 @@ public class JSONObject {
             char c = s.charAt(pos);
             if (c == '"') return parseString();
             if (c == '{') return parseObject();
+            if (c == '[') return parseArray();
             if (s.startsWith("true", pos)) { pos += 4; return Boolean.TRUE; }
             if (s.startsWith("false", pos)) { pos += 5; return Boolean.FALSE; }
             if (s.startsWith("null", pos)) { pos += 4; return null; }

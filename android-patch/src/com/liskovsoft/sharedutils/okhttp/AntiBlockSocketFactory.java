@@ -23,30 +23,47 @@ public class AntiBlockSocketFactory extends SocketFactory {
     private static final int USE_ACTIVE_PORT = -2;
     private static final int DISABLE_CIADPI = -1;
 
+    public enum PureJavaMode {
+        DIRECT_NO_BYPASS,
+        TLS_REC_2_SPLIT,
+        TLS_REC_5_TINY,
+        TLS_SLOW_DRIP_30MS,
+        TLS_PADDING_1600_BEFORE_SNI,
+        TLS_PADDING_2600_BEFORE_SNI,
+        TLS_MINOR_0304_SPLIT,
+        TLS_MINOR_0302_SPLIT
+    }
+
     private final SocketFactory mDelegate;
     private final int mExplicitCiadpiPort;
     private final boolean mAllowLoopbackProxy;
+    private final PureJavaMode mPureJavaMode;
 
     public AntiBlockSocketFactory() {
-        this(SocketFactory.getDefault(), USE_ACTIVE_PORT, false);
+        this(SocketFactory.getDefault(), USE_ACTIVE_PORT, false, PureJavaMode.TLS_REC_2_SPLIT);
     }
 
     public AntiBlockSocketFactory(SocketFactory delegate) {
-        this(delegate, USE_ACTIVE_PORT, false);
+        this(delegate, USE_ACTIVE_PORT, false, PureJavaMode.TLS_REC_2_SPLIT);
     }
 
     public AntiBlockSocketFactory(int ciadpiPort) {
-        this(SocketFactory.getDefault(), ciadpiPort > 0 ? ciadpiPort : DISABLE_CIADPI, false);
+        this(SocketFactory.getDefault(), ciadpiPort > 0 ? ciadpiPort : DISABLE_CIADPI, false, PureJavaMode.TLS_REC_2_SPLIT);
     }
 
-    private AntiBlockSocketFactory(SocketFactory delegate, int explicitCiadpiPort, boolean allowLoopbackProxy) {
+    private AntiBlockSocketFactory(SocketFactory delegate, int explicitCiadpiPort, boolean allowLoopbackProxy, PureJavaMode mode) {
         mDelegate = delegate;
         mExplicitCiadpiPort = explicitCiadpiPort;
         mAllowLoopbackProxy = allowLoopbackProxy;
+        mPureJavaMode = mode != null ? mode : PureJavaMode.TLS_REC_2_SPLIT;
     }
 
     static AntiBlockSocketFactory forLoopbackTest(int ciadpiPort) {
-        return new AntiBlockSocketFactory(SocketFactory.getDefault(), ciadpiPort, true);
+        return new AntiBlockSocketFactory(SocketFactory.getDefault(), ciadpiPort, true, PureJavaMode.TLS_REC_2_SPLIT);
+    }
+
+    public static AntiBlockSocketFactory forPureJavaMode(PureJavaMode mode) {
+        return new AntiBlockSocketFactory(SocketFactory.getDefault(), DISABLE_CIADPI, false, mode);
     }
 
     protected boolean shouldWrap() {
@@ -65,7 +82,7 @@ public class AntiBlockSocketFactory extends SocketFactory {
     }
 
     private Socket wrap(Socket socket) {
-        return shouldWrap() ? new SplittingSocket(mDelegate, socket, resolveCiadpiPort(), mAllowLoopbackProxy) : socket;
+        return shouldWrap() ? new SplittingSocket(mDelegate, socket, resolveCiadpiPort(), mAllowLoopbackProxy, mPureJavaMode) : socket;
     }
 
     @Override
@@ -206,30 +223,32 @@ public class AntiBlockSocketFactory extends SocketFactory {
         return new int[] { first, second };
     }
 
-    static int findSniHostnameMidpoint(byte[] data, int off, int len) {
+    static int[] findSniExtensionBounds(byte[] data, int off, int len) {
         int pos = 43;
         if (pos >= len) {
-            return -1;
+            return null;
         }
         int sessionIdLen = data[off + pos] & 0xFF;
         pos += 1 + sessionIdLen;
         if (pos + 2 > len) {
-            return -1;
+            return null;
         }
         int cipherSuitesLen = readU16(data, off + pos);
         pos += 2 + cipherSuitesLen;
         if (pos + 1 > len) {
-            return -1;
+            return null;
         }
         int compressionLen = data[off + pos] & 0xFF;
         pos += 1 + compressionLen;
         if (pos + 2 > len) {
-            return -1;
+            return null;
         }
+        int extensionsLenOff = pos;
         int extensionsLen = readU16(data, off + pos);
         pos += 2;
         int extensionsEnd = Math.min(len, pos + extensionsLen);
         while (pos + 4 <= extensionsEnd) {
+            int extHeaderStart = pos;
             int extType = readU16(data, off + pos);
             int extLen = readU16(data, off + pos + 2);
             pos += 4;
@@ -242,12 +261,151 @@ public class AntiBlockSocketFactory extends SocketFactory {
                 int nameLen = readU16(data, off + pos + 3);
                 int nameStart = pos + 5;
                 if (listLen >= nameLen + 3 && nameType == 0x00 && nameLen >= 2 && nameStart + nameLen <= pos + extLen) {
-                    return nameStart + (nameLen / 2);
+                    return new int[] {
+                            extensionsLenOff,
+                            extHeaderStart,
+                            nameStart,
+                            nameStart + (nameLen / 2),
+                            nameStart + nameLen
+                    };
                 }
             }
             pos += extLen;
         }
-        return -1;
+        return null;
+    }
+
+    static int findSniHostnameMidpoint(byte[] data, int off, int len) {
+        int[] bounds = findSniExtensionBounds(data, off, len);
+        return bounds != null ? bounds[3] : -1;
+    }
+
+    /**
+     * Inserts an RFC 7685 TLS Padding extension (type 0x0015) immediately BEFORE the SNI extension
+     * (0x0000), pushing the SNI hostname into TCP segment #2 or #3 while remaining a valid TLS
+     * ClientHello. Updates TLS record length, 24-bit Handshake length, and 16-bit Extensions length.
+     */
+    static byte[] insertTlsPaddingBeforeSni(byte[] data, int off, int len, int padBytes) {
+        if (!isTlsClientHello(data, off, len) || padBytes < 0 || len < 48) {
+            return null;
+        }
+        int recLen = readU16(data, off + 3);
+        if (recLen != len - 5) {
+            return null;
+        }
+        int[] bounds = findSniExtensionBounds(data, off, len);
+        if (bounds == null) {
+            return null;
+        }
+        int extLenOff = bounds[0];
+        int sniExtStart = bounds[1];
+        int added = 4 + padBytes;
+        int newRecLen = recLen + added;
+        if (newRecLen > 16384) {
+            return null;
+        }
+        int oldHsLen = ((data[off + 6] & 0xFF) << 16)
+                | ((data[off + 7] & 0xFF) << 8)
+                | (data[off + 8] & 0xFF);
+        int oldExtLen = readU16(data, off + extLenOff);
+        int newHsLen = oldHsLen + added;
+        int newExtLen = oldExtLen + added;
+
+        byte[] out = new byte[len + added];
+        System.arraycopy(data, off, out, 0, sniExtStart);
+        // Extension header: type 0x0015, length padBytes, followed by zero bytes.
+        out[sniExtStart] = 0x00;
+        out[sniExtStart + 1] = 0x15;
+        out[sniExtStart + 2] = (byte) ((padBytes >> 8) & 0xFF);
+        out[sniExtStart + 3] = (byte) (padBytes & 0xFF);
+        // Remainder starting from original SNI extension.
+        System.arraycopy(data, off + sniExtStart, out, sniExtStart + added, len - sniExtStart);
+
+        // Patch lengths.
+        out[3] = (byte) ((newRecLen >> 8) & 0xFF);
+        out[4] = (byte) (newRecLen & 0xFF);
+        out[6] = (byte) ((newHsLen >> 16) & 0xFF);
+        out[7] = (byte) ((newHsLen >> 8) & 0xFF);
+        out[8] = (byte) (newHsLen & 0xFF);
+        out[extLenOff] = (byte) ((newExtLen >> 8) & 0xFF);
+        out[extLenOff + 1] = (byte) (newExtLen & 0xFF);
+        return out;
+    }
+
+    /**
+     * Splits a TLS Handshake ClientHello record into up to {@code maxParts} valid TLS Handshake
+     * records spanning before SNI, inside SNI, and after SNI.
+     */
+    static byte[][] splitTlsClientHelloMultiRecords(byte[] data, int off, int len, int maxParts) {
+        if (!isTlsClientHello(data, off, len) || len < 20 || maxParts < 2) {
+            return null;
+        }
+        int recLen = readU16(data, off + 3);
+        if (recLen != len - 5) {
+            return null;
+        }
+        int[] bounds = findSniExtensionBounds(data, off, len);
+        if (bounds == null) {
+            return splitTlsClientHelloRecords(data, off, len);
+        }
+        int sniStart = bounds[2];
+        int sniMid = bounds[3];
+        int sniEnd = bounds[4];
+        byte minor = data[off + 2];
+
+        int[] rawCuts;
+        if (maxParts >= 5) {
+            rawCuts = new int[] {
+                    Math.min(15, sniStart),
+                    sniStart + Math.min(2, Math.max(0, sniMid - sniStart)),
+                    sniMid,
+                    Math.max(sniMid + 1, sniEnd - 2)
+            };
+        } else {
+            rawCuts = new int[] { sniMid };
+        }
+
+        // Deduplicate strictly increasing cut points in (5, len).
+        int[] cuts = new int[rawCuts.length];
+        int count = 0;
+        int prev = 5;
+        for (int c : rawCuts) {
+            if (c > prev && c < len) {
+                cuts[count++] = c;
+                prev = c;
+            }
+        }
+        if (count == 0) {
+            return null;
+        }
+
+        byte[][] records = new byte[count + 1][];
+        int start = 5;
+        for (int i = 0; i <= count; i++) {
+            int end = (i < count) ? cuts[i] : len;
+            int payloadLen = end - start;
+            byte[] r = new byte[5 + payloadLen];
+            r[0] = 0x16;
+            r[1] = 0x03;
+            r[2] = minor;
+            r[3] = (byte) ((payloadLen >> 8) & 0xFF);
+            r[4] = (byte) (payloadLen & 0xFF);
+            System.arraycopy(data, off + start, r, 5, payloadLen);
+            records[i] = r;
+            start = end;
+        }
+        return records;
+    }
+
+    /** Rewrites the TLS record-layer minor version byte (0x03 0xXX) on a ClientHello copy. */
+    static byte[] rewriteTlsRecordMinor(byte[] data, int off, int len, byte minor) {
+        if (!isTlsClientHello(data, off, len)) {
+            return null;
+        }
+        byte[] copy = new byte[len];
+        System.arraycopy(data, off, copy, 0, len);
+        copy[2] = minor;
+        return copy;
     }
 
     private static int readU16(byte[] data, int index) {
@@ -329,6 +487,7 @@ public class AntiBlockSocketFactory extends SocketFactory {
         private Socket mDelegate;
         private final int mCiadpiPort;
         private final boolean mAllowLoopbackProxy;
+        private final PureJavaMode mPureJavaMode;
         private boolean mProxiedViaCiadpi;
         private OutputStream mWrappedOut;
         private InetSocketAddress mLogicalRemote;
@@ -340,20 +499,21 @@ public class AntiBlockSocketFactory extends SocketFactory {
         private Integer mSavedSendBuf;
         private Integer mSavedRecvBuf;
 
-        SplittingSocket(SocketFactory delegateFactory, Socket delegate, int ciadpiPort, boolean allowLoopbackProxy) {
+        SplittingSocket(SocketFactory delegateFactory, Socket delegate, int ciadpiPort, boolean allowLoopbackProxy, PureJavaMode mode) {
             mDelegateFactory = delegateFactory;
             mDelegate = delegate;
             mCiadpiPort = ciadpiPort;
             mAllowLoopbackProxy = allowLoopbackProxy;
+            mPureJavaMode = mode != null ? mode : PureJavaMode.TLS_REC_2_SPLIT;
         }
 
         @Override
         public synchronized OutputStream getOutputStream() throws IOException {
-            if (mProxiedViaCiadpi) {
+            if (mProxiedViaCiadpi || mPureJavaMode == PureJavaMode.DIRECT_NO_BYPASS) {
                 return mDelegate.getOutputStream();
             }
             if (mWrappedOut == null) {
-                mWrappedOut = new ClientHelloSplittingOutputStream(mDelegate, mDelegate.getOutputStream());
+                mWrappedOut = new ClientHelloSplittingOutputStream(mDelegate, mDelegate.getOutputStream(), mPureJavaMode);
             }
             return mWrappedOut;
         }
@@ -610,11 +770,32 @@ public class AntiBlockSocketFactory extends SocketFactory {
 
     static final class ClientHelloSplittingOutputStream extends FilterOutputStream {
         private final Socket mSocket;
+        private final PureJavaMode mMode;
         private boolean mFirstWriteHandled;
 
         ClientHelloSplittingOutputStream(Socket socket, OutputStream out) {
+            this(socket, out, PureJavaMode.TLS_REC_2_SPLIT);
+        }
+
+        ClientHelloSplittingOutputStream(Socket socket, OutputStream out, PureJavaMode mode) {
             super(out);
             mSocket = socket;
+            mMode = mode != null ? mode : PureJavaMode.TLS_REC_2_SPLIT;
+        }
+
+        private void sleepQuietly(long ms) {
+            if (ms <= 0) {
+                return;
+            }
+            InetAddress remote = mSocket != null ? mSocket.getInetAddress() : null;
+            if (remote != null && remote.isLoopbackAddress()) {
+                return;
+            }
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
         }
 
         @Override
@@ -630,7 +811,7 @@ public class AntiBlockSocketFactory extends SocketFactory {
                 return;
             }
             mFirstWriteHandled = true;
-            if (!isTlsClientHello(b, off, len)) {
+            if (mMode == PureJavaMode.DIRECT_NO_BYPASS || !isTlsClientHello(b, off, len)) {
                 out.write(b, off, len);
                 return;
             }
@@ -639,36 +820,94 @@ public class AntiBlockSocketFactory extends SocketFactory {
             } catch (SocketException ignored) {
             }
 
-            // Prefer RFC 8446 TLS Record-Layer Splitting across SNI midpoint (defeats TCP reassembly DPI).
-            byte[][] tlsRecords = splitTlsClientHelloRecords(b, off, len);
+            if (mMode == PureJavaMode.TLS_PADDING_1600_BEFORE_SNI || mMode == PureJavaMode.TLS_PADDING_2600_BEFORE_SNI) {
+                int padBytes = (mMode == PureJavaMode.TLS_PADDING_2600_BEFORE_SNI) ? 2600 : 1600;
+                byte[] padded = insertTlsPaddingBeforeSni(b, off, len, padBytes);
+                if (padded != null) {
+                    out.write(padded, 0, Math.min(1200, padded.length));
+                    out.flush();
+                    sleepQuietly(5L);
+                    if (padded.length > 1200) {
+                        out.write(padded, 1200, padded.length - 1200);
+                        out.flush();
+                    }
+                    return;
+                }
+            }
+
+            if (mMode == PureJavaMode.TLS_SLOW_DRIP_30MS) {
+                int[] bounds = findSniExtensionBounds(b, off, len);
+                int start = bounds != null ? Math.max(5, bounds[2] - 2) : Math.min(5, len);
+                int end = bounds != null ? Math.min(len, bounds[4] + 2) : Math.min(len, start + 20);
+                if (start > 0) {
+                    out.write(b, off, start);
+                    out.flush();
+                }
+                int pos = start;
+                while (pos < end) {
+                    int chunk = Math.min(2, end - pos);
+                    out.write(b, off + pos, chunk);
+                    out.flush();
+                    sleepQuietly(30L);
+                    pos += chunk;
+                }
+                if (pos < len) {
+                    out.write(b, off + pos, len - pos);
+                    out.flush();
+                }
+                return;
+            }
+
+            byte[] working = b;
+            int workOff = off;
+            int workLen = len;
+            if (mMode == PureJavaMode.TLS_MINOR_0304_SPLIT || mMode == PureJavaMode.TLS_MINOR_0302_SPLIT) {
+                byte minor = (mMode == PureJavaMode.TLS_MINOR_0304_SPLIT) ? (byte) 0x04 : (byte) 0x02;
+                byte[] rewritten = rewriteTlsRecordMinor(b, off, len, minor);
+                if (rewritten != null) {
+                    working = rewritten;
+                    workOff = 0;
+                    workLen = rewritten.length;
+                }
+            }
+
+            if (mMode == PureJavaMode.TLS_REC_5_TINY) {
+                byte[][] records = splitTlsClientHelloMultiRecords(working, workOff, workLen, 5);
+                if (records != null && records.length > 0) {
+                    for (int i = 0; i < records.length; i++) {
+                        out.write(records[i]);
+                        out.flush();
+                        if (i + 1 < records.length) {
+                            sleepQuietly(5L);
+                        }
+                    }
+                    return;
+                }
+            }
+
+            // Default: RFC 8446 2-record TLS Record-Layer Splitting across SNI midpoint.
+            byte[][] tlsRecords = splitTlsClientHelloRecords(working, workOff, workLen);
             if (tlsRecords != null) {
                 out.write(tlsRecords[0]);
                 out.flush();
-                InetAddress remote = mSocket != null ? mSocket.getInetAddress() : null;
-                if (remote != null && !remote.isLoopbackAddress()) {
-                    try {
-                        Thread.sleep(2L);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
+                sleepQuietly(2L);
                 out.write(tlsRecords[1]);
                 out.flush();
                 return;
             }
 
             // Fallback to multi-offset TCP segment splitting.
-            int[] offsets = computeSplitOffsets(b, off, len);
+            int[] offsets = computeSplitOffsets(working, workOff, workLen);
             int prev = 0;
             for (int split : offsets) {
-                if (split > prev && split < len) {
-                    out.write(b, off + prev, split - prev);
+                if (split > prev && split < workLen) {
+                    out.write(working, workOff + prev, split - prev);
                     out.flush();
                     prev = split;
                 }
             }
-            if (prev < len) {
-                out.write(b, off + prev, len - prev);
+            if (prev < workLen) {
+                out.write(working, workOff + prev, workLen - prev);
                 out.flush();
             }
         }

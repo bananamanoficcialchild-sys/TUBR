@@ -51,6 +51,8 @@ public final class DoHResolver implements Dns {
     private static final int READ_TIMEOUT_MS = 1_500;
     private static final int DOT_TIMEOUT_MS = 1_800;
     private static final int DOT_PORT = 853;
+    private static final int TCP_DNS_PORT = 53;
+    private static final int TCP_DNS_TIMEOUT_MS = 1_800;
     private static final int MAX_RESPONSE_BYTES = 16_384;
     private static final int RACE_BATCH_SIZE = 3;
 
@@ -67,6 +69,13 @@ public final class DoHResolver implements Dns {
     };
 
     private static final String[] DOT_SERVERS = {
+            "94.140.14.14",
+            "9.9.9.9",
+            "8.8.8.8",
+            "1.1.1.1",
+    };
+
+    private static final String[] TCP_DNS_SERVERS = {
             "94.140.14.14",
             "9.9.9.9",
             "8.8.8.8",
@@ -239,6 +248,9 @@ public final class DoHResolver implements Dns {
             parsed = queryDoTWithFailover(key, QTYPE_A);
         }
         if (parsed == null || parsed.addresses.isEmpty()) {
+            parsed = queryTcpDnsWithFailover(key, QTYPE_A);
+        }
+        if (parsed == null || parsed.addresses.isEmpty()) {
             parsed = queryWithFailover(key, QTYPE_AAAA);
         }
 
@@ -371,13 +383,94 @@ public final class DoHResolver implements Dns {
     }
 
     private static byte[] queryDnsOverTls(String serverIp, byte[] query) throws IOException {
-        Socket tcp = new AntiBlockSocketFactory().createSocket();
-        tcp.setSoTimeout(DOT_TIMEOUT_MS);
+        return queryDnsOverTls(serverIp, query, DOT_TIMEOUT_MS);
+    }
+
+    private ParsedResponse queryTcpDnsWithFailover(String host, int qtype) {
+        byte[] query;
         try {
-            tcp.connect(new InetSocketAddress(serverIp, DOT_PORT), DOT_TIMEOUT_MS);
+            query = encodeDnsQuery(host, qtype);
+        } catch (IOException e) {
+            return null;
+        }
+        CompletionService<ParsedResponse> ecs = new ExecutorCompletionService<>(RACE_POOL);
+        List<Future<ParsedResponse>> futures = new ArrayList<>(TCP_DNS_SERVERS.length);
+        for (final String server : TCP_DNS_SERVERS) {
+            futures.add(ecs.submit(() -> {
+                byte[] resp = queryDnsOverTcp(server, TCP_DNS_PORT, query, TCP_DNS_TIMEOUT_MS);
+                ParsedResponse parsed = parseDnsResponse(resp, qtype);
+                return (parsed != null && !parsed.addresses.isEmpty()) ? parsed : null;
+            }));
+        }
+        ParsedResponse winner = null;
+        for (int i = 0; i < futures.size(); i++) {
+            try {
+                ParsedResponse r = ecs.take().get();
+                if (r != null) {
+                    winner = r;
+                    break;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        for (Future<ParsedResponse> f : futures) {
+            if (!f.isDone()) {
+                f.cancel(true);
+            }
+        }
+        return winner;
+    }
+
+    static byte[] queryDnsOverTcp(String serverIp, int port, byte[] query, int timeoutMs) throws IOException {
+        try (Socket tcp = new Socket()) {
+            tcp.setSoTimeout(timeoutMs);
+            tcp.connect(new InetSocketAddress(serverIp, port), timeoutMs);
+            tcp.setTcpNoDelay(true);
+            DataOutputStream dos = new DataOutputStream(tcp.getOutputStream());
+            dos.writeShort(query.length);
+            dos.write(query);
+            dos.flush();
+
+            DataInputStream dis = new DataInputStream(tcp.getInputStream());
+            int respLen = dis.readUnsignedShort();
+            if (respLen <= 0 || respLen > MAX_RESPONSE_BYTES) {
+                throw new IOException("Invalid TCP DNS response length: " + respLen);
+            }
+            byte[] resp = new byte[respLen];
+            dis.readFully(resp);
+            return resp;
+        }
+    }
+
+    public static List<InetAddress> probeDohEndpoint(String endpointUrl, String host, int qtype, int timeoutMs) throws IOException {
+        byte[] query = encodeDnsQuery(host, qtype);
+        byte[] resp = postDnsMessage(endpointUrl, query, timeoutMs, timeoutMs);
+        ParsedResponse parsed = parseDnsResponse(resp, qtype);
+        return parsed != null ? parsed.addresses : Collections.emptyList();
+    }
+
+    public static List<InetAddress> probeDotServer(String serverIp, String host, int qtype, int timeoutMs) throws IOException {
+        byte[] query = encodeDnsQuery(host, qtype);
+        byte[] resp = queryDnsOverTls(serverIp, query, timeoutMs);
+        ParsedResponse parsed = parseDnsResponse(resp, qtype);
+        return parsed != null ? parsed.addresses : Collections.emptyList();
+    }
+
+    public static List<InetAddress> probeTcpDnsServer(String serverIp, String host, int qtype, int timeoutMs) throws IOException {
+        byte[] query = encodeDnsQuery(host, qtype);
+        byte[] resp = queryDnsOverTcp(serverIp, TCP_DNS_PORT, query, timeoutMs);
+        ParsedResponse parsed = parseDnsResponse(resp, qtype);
+        return parsed != null ? parsed.addresses : Collections.emptyList();
+    }
+
+    private static byte[] queryDnsOverTls(String serverIp, byte[] query, int timeoutMs) throws IOException {
+        Socket tcp = new AntiBlockSocketFactory().createSocket();
+        tcp.setSoTimeout(timeoutMs);
+        try {
+            tcp.connect(new InetSocketAddress(serverIp, DOT_PORT), timeoutMs);
             SSLSocketFactory sf = (SSLSocketFactory) SSLSocketFactory.getDefault();
             try (SSLSocket tls = (SSLSocket) sf.createSocket(tcp, serverIp, DOT_PORT, true)) {
-                tls.setSoTimeout(DOT_TIMEOUT_MS);
+                tls.setSoTimeout(timeoutMs);
                 tls.startHandshake();
                 DataOutputStream dos = new DataOutputStream(tls.getOutputStream());
                 dos.writeShort(query.length);
@@ -402,14 +495,18 @@ public final class DoHResolver implements Dns {
     }
 
     private static byte[] postDnsMessage(String endpoint, byte[] query) throws IOException {
+        return postDnsMessage(endpoint, query, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
+    }
+
+    private static byte[] postDnsMessage(String endpoint, byte[] query, int connectTimeoutMs, int readTimeoutMs) throws IOException {
         HttpsURLConnection conn = (HttpsURLConnection) new URL(endpoint).openConnection(Proxy.NO_PROXY);
         try {
             if (DOH_SSL_FACTORY != null) {
                 conn.setSSLSocketFactory(DOH_SSL_FACTORY);
             }
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
             conn.setUseCaches(false);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/dns-message");

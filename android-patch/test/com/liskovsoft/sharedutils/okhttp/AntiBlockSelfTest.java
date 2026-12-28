@@ -1126,6 +1126,289 @@ public final class AntiBlockSelfTest {
         pass("testShortsOffScreenPausePolicy");
     }
 
+    private static void testDeveloperUpdateGateChannel() throws Exception {
+        JSONObject manifest = new JSONObject();
+        JSONObject pkg = new JSONObject();
+        pkg.put("downloadUrlList", new JSONArray().put("https://example.com/tubr-1.0.21.apk"));
+        JSONObject ab = new JSONObject();
+        ab.put("versionName", "1.0.21-ab");
+        ab.put("versionCode", 10021);
+        ab.put("antiBlockHash", "ab-111");
+        ab.put("downloadUrlList", new JSONArray().put("https://example.com/tubr-ab.apk"));
+        pkg.put("antiblock", ab);
+        JSONObject dev = new JSONObject();
+        dev.put("versionName", "1.0.22");
+        dev.put("versionCode", 10022);
+        dev.put("devHash", "dev-222");
+        dev.put("downloadUrlList", new JSONArray().put("https://example.com/tubr-1.0.22.apk"));
+        pkg.put("developer", dev);
+        manifest.put("package", pkg);
+        JSONObject pub = new JSONObject();
+        pub.put("versionCode", 10021);
+        pub.put("changelog", new JSONArray().put("Public"));
+        manifest.put("1.0.21", pub);
+
+        // Normal user (ab=false, dev=false): stays on 1.0.21, never sees 1.0.22
+        JSONObject normalRes = AntiBlockUpdateGate.transformManifest(manifest, 10021, false, false);
+        assertTrue("normal user must not see 1.0.22", !normalRes.has("1.0.22"));
+        assertEquals("normal user stays on 1.0.21", 10021, normalRes.getJSONObject("1.0.21").getInt("versionCode"));
+
+        // Anti-block user (ab=true, dev=false): never sees 1.0.22
+        JSONObject abRes = AntiBlockUpdateGate.transformManifest(manifest, 10021, true, false);
+        assertTrue("antiblock user must not see dev 1.0.22", !abRes.has("1.0.22"));
+
+        // Developer user (ab=false, dev=true): sees 1.0.22!
+        JSONObject devRes = AntiBlockUpdateGate.transformManifest(manifest, 10021, false, true);
+        assertTrue("dev user sees 1.0.22", devRes.has("1.0.22"));
+        assertEquals("dev versionCode", 10022, devRes.getJSONObject("1.0.22").getInt("versionCode"));
+        assertEquals("dev hash", "dev-222", devRes.getJSONObject("package").getString("devHash"));
+        assertTrue("dev downloadUrl promoted",
+                devRes.getJSONObject("package").getJSONArray("downloadUrlList").getString(0).contains("1.0.22"));
+
+        // Priority: developer > antiblock when both ON
+        JSONObject bothRes = AntiBlockUpdateGate.transformManifest(manifest, 10020, true, true);
+        assertTrue("developer takes priority over antiblock", bothRes.has("1.0.22"));
+
+        // Public newer than developer -> public wins
+        JSONObject manifestNewerPub = new JSONObject(manifest.toString());
+        JSONObject pubNew = new JSONObject();
+        pubNew.put("versionCode", 10025);
+        manifestNewerPub.put("1.0.25", pubNew);
+        JSONObject newerRes = AntiBlockUpdateGate.transformManifest(manifestNewerPub, 10021, true, true);
+        assertTrue("older dev not promoted over newer public", !newerRes.has("1.0.22"));
+
+        // Pattern B: developerOnly entry filtered out when dev=false
+        JSONObject patB = new JSONObject();
+        patB.put("package", new JSONObject());
+        JSONObject dEntry = new JSONObject();
+        dEntry.put("versionCode", 10022);
+        dEntry.put("developerOnly", true);
+        patB.put("1.0.22", dEntry);
+        JSONObject pEntry = new JSONObject();
+        pEntry.put("versionCode", 10021);
+        patB.put("1.0.21", pEntry);
+        JSONObject patBFiltered = AntiBlockUpdateGate.transformManifest(patB, 10021, false, false);
+        assertTrue("pattern B dev entry removed for normal user", !patBFiltered.has("1.0.22"));
+        assertTrue("pattern B public entry kept", patBFiltered.has("1.0.21"));
+        pass("testDeveloperUpdateGateChannel");
+    }
+
+    private static void testNativePostConnectKernelFlags() throws Exception {
+        ServerSocket echoSrv = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+        int echoPort = echoSrv.getLocalPort();
+        Thread echoThread = new Thread(() -> {
+            try (Socket s = echoSrv.accept()) {
+                InputStream in = s.getInputStream();
+                OutputStream out = s.getOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                    out.flush();
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try { echoSrv.close(); } catch (Exception ignored) {}
+            }
+        }, "kernel-flag-echo");
+        echoThread.setDaemon(true);
+        echoThread.start();
+
+        String[] args = new String[] {
+                "ciadpi", "-i", "127.0.0.1", "-N", "-U",
+                "--tubr-mss", "216", "--tubr-wclamp", "1024",
+                "-r1+s", "-s0+sm"
+        };
+        int proxyPort = NativeCiadpi.restartWithArgs(args);
+        assertTrue("nativeStart with --tubr-mss & --tubr-wclamp must succeed", proxyPort > 0);
+        try (Socket sock = AntiBlockSocketFactory.forLoopbackTest(proxyPort)
+                .createSocket(InetAddress.getByName("127.0.0.1"), echoPort)) {
+            sock.setSoTimeout(3000);
+            byte[] payload = "tubr-kernel-flag-roundtrip".getBytes(StandardCharsets.UTF_8);
+            sock.getOutputStream().write(payload);
+            sock.getOutputStream().flush();
+            byte[] reply = new byte[payload.length];
+            int got = 0;
+            while (got < payload.length) {
+                int r = sock.getInputStream().read(reply, got, payload.length - got);
+                assertTrue("echo stream must not hit premature EOF", r > 0);
+                got += r;
+            }
+            assertArrayEquals("echo payload matches", payload, reply);
+        } finally {
+            NativeCiadpi.stop();
+        }
+        pass("testNativePostConnectKernelFlags");
+    }
+
+    private static void testNativeProbeInboundTtl() {
+        int ttl = NativeCiadpi.probeInboundTtl("127.0.0.1");
+        assertTrue("probeInboundTtl returns -1 or valid TTL 1..255 (got " + ttl + ")",
+                ttl == -1 || (ttl >= 1 && ttl <= 255));
+        assertEquals("null IP safely returns -1", -1, NativeCiadpi.probeInboundTtl(null));
+        pass("testNativeProbeInboundTtl");
+    }
+
+    private static void testPureJavaPaddingAndMultiRecord() throws Exception {
+        byte[] hello = buildSyntheticClientHello("www.youtube.com");
+
+        // RFC 7685 padding before SNI (1600B & 2600B)
+        for (int pad : new int[] { 1600, 2600 }) {
+            byte[] padded = AntiBlockSocketFactory.insertTlsPaddingBeforeSni(hello, 0, hello.length, pad);
+            assertTrue("padded != null for " + pad, padded != null);
+            assertEquals("padded length", hello.length + 4 + pad, padded.length);
+            int recLen = ((padded[3] & 0xFF) << 8) | (padded[4] & 0xFF);
+            assertEquals("TLS record length updated", padded.length - 5, recLen);
+            int hsLen = ((padded[6] & 0xFF) << 16) | ((padded[7] & 0xFF) << 8) | (padded[8] & 0xFF);
+            assertEquals("TLS handshake length updated", padded.length - 9, hsLen);
+            int sniMid = AntiBlockSocketFactory.findSniHostnameMidpoint(padded, 0, padded.length);
+            assertTrue("SNI pushed past " + pad + " bytes (got " + sniMid + ")", sniMid > pad);
+        }
+
+        // 5-record ClientHello split reassembles byte-for-byte
+        byte[][] multi = AntiBlockSocketFactory.splitTlsClientHelloMultiRecords(hello, 0, hello.length, 5);
+        assertTrue("multi records >= 3", multi != null && multi.length >= 3);
+        ByteArrayOutputStream reassembled = new ByteArrayOutputStream();
+        for (byte[] r : multi) {
+            assertEquals("record type 0x16", (byte) 0x16, r[0]);
+            int rLen = ((r[3] & 0xFF) << 8) | (r[4] & 0xFF);
+            assertEquals("record header len matches", r.length - 5, rLen);
+            reassembled.write(r, 5, rLen);
+        }
+        assertArrayEquals("5-record payload matches original ClientHello body",
+                Arrays.copyOfRange(hello, 5, hello.length), reassembled.toByteArray());
+
+        // TLS record minor version rewrite
+        byte[] m04 = AntiBlockSocketFactory.rewriteTlsRecordMinor(hello, 0, hello.length, (byte) 0x04);
+        byte[] m02 = AntiBlockSocketFactory.rewriteTlsRecordMinor(hello, 0, hello.length, (byte) 0x02);
+        assertEquals("minor 0x04", (byte) 0x04, m04[2]);
+        assertEquals("minor 0x02", (byte) 0x02, m02[2]);
+        assertEquals("original untouched", (byte) 0x01, hello[2]);
+        pass("testPureJavaPaddingAndMultiRecord");
+    }
+
+    private static void testDnsOverTcpFallback() throws Exception {
+        ServerSocket dnsSrv = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+        int port = dnsSrv.getLocalPort();
+        Thread t = new Thread(() -> {
+            try (Socket s = dnsSrv.accept()) {
+                java.io.DataInputStream dis = new java.io.DataInputStream(s.getInputStream());
+                int qlen = dis.readUnsignedShort();
+                byte[] q = new byte[qlen];
+                dis.readFully(q);
+                // Build minimal DNS A response pointing to 142.250.74.14
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                baos.write(q[0]); baos.write(q[1]);
+                baos.write(0x81); baos.write(0x80); // flags QR=1, RD=1, RA=1, NOERROR
+                baos.write(0x00); baos.write(0x01); // QDCOUNT=1
+                baos.write(0x00); baos.write(0x01); // ANCOUNT=1
+                baos.write(0x00); baos.write(0x00);
+                baos.write(0x00); baos.write(0x00);
+                baos.write(q, 12, qlen - 12); // echo question
+                baos.write(0xC0); baos.write(0x0C); // name pointer to offset 12
+                baos.write(0x00); baos.write(0x01); // TYPE A
+                baos.write(0x00); baos.write(0x01); // CLASS IN
+                baos.write(0x00); baos.write(0x00); baos.write(0x00); baos.write(0x3C); // TTL 60
+                baos.write(0x00); baos.write(0x04); // RDLENGTH 4
+                baos.write(142); baos.write(250); baos.write(74); baos.write(14);
+                byte[] resp = baos.toByteArray();
+                DataOutputStream dos = new DataOutputStream(s.getOutputStream());
+                dos.writeShort(resp.length);
+                dos.write(resp);
+                dos.flush();
+            } catch (Exception ignored) {
+            } finally {
+                try { dnsSrv.close(); } catch (Exception ignored) {}
+            }
+        }, "mock-tcp-dns");
+        t.setDaemon(true);
+        t.start();
+
+        byte[] query = DoHResolver.encodeDnsQuery("www.youtube.com", DoHResolver.QTYPE_A);
+        byte[] resp = DoHResolver.queryDnsOverTcp("127.0.0.1", port, query, 2000);
+        DoHResolver.ParsedResponse parsed = DoHResolver.parseDnsResponse(resp, DoHResolver.QTYPE_A);
+        assertTrue("TCP DNS response parsed", parsed != null && parsed.addresses.size() == 1);
+        assertEquals("TCP DNS IPv4 answer", "142.250.74.14", parsed.addresses.get(0).getHostAddress());
+        pass("testDnsOverTcpFallback");
+    }
+
+    private static void testBenchmarkCatalogParsesInNativeCiadpi() throws Exception {
+        // Verify AutoTTL calculation
+        assertEquals("inTtl=56 -> hops=8 -> autoTtl=7", 7,
+                com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.computeAutoTtl(56));
+        assertEquals("inTtl=118 -> hops=10 -> autoTtl=9", 9,
+                com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.computeAutoTtl(118));
+        assertEquals("invalid inTtl=0 -> -1", -1,
+                com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.computeAutoTtl(0));
+
+        List<com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.Candidate> candidates =
+                com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.buildCandidates(4);
+        assertTrue("expected >= 80 candidates, got " + candidates.size(), candidates.size() >= 80);
+
+        // Verify unique IDs and that every native ciadpi candidate parses & binds cleanly on host libciadpi.so
+        java.util.Set<String> seenIds = new java.util.HashSet<>();
+        int nativeChecked = 0;
+        for (com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.Candidate c : candidates) {
+            assertTrue("duplicate candidate id: " + c.id, seenIds.add(c.id));
+            if (c.useNative) {
+                if ("kernel_drop_sack_probe".equals(c.id)) {
+                    // -Y may require CAP_NET_RAW/SELinux on some hosts; still attempt cleanly without crashing.
+                    NativeCiadpi.restartWithArgs(c.getFullCiadpiArgs());
+                    NativeCiadpi.stop();
+                    continue;
+                }
+                int port = NativeCiadpi.restartWithArgs(c.getFullCiadpiArgs());
+                try {
+                    assertTrue("ciadpi failed to parse candidate '" + c.id + "' args="
+                            + Arrays.toString(c.getExtraArgs()), port > 0);
+                } finally {
+                    NativeCiadpi.stop();
+                }
+                nativeChecked++;
+            }
+        }
+        assertTrue("verified >= 70 native candidates, got " + nativeChecked, nativeChecked >= 70);
+
+        // Verify JSON report generation
+        String json = com.newtube.mobile.ui.settings.AntiBlockBenchmark.Policy.buildReportJson(
+                new JSONObject().put("totalCandidates", candidates.size()),
+                new JSONObject().put("tspuDiagnosis", "TEST"),
+                Collections.emptyList());
+        assertTrue("report contains schemaVersion 2",
+                json.contains("\"schemaVersion\": 2") || json.contains("\"schemaVersion\":2"));
+        pass("testBenchmarkCatalogParsesInNativeCiadpi (" + nativeChecked + " native parsed OK)");
+    }
+
+    private static void testDeveloperAndBenchmarkStringsAll15Packs() throws Exception {
+        int packCount = 0;
+        for (java.lang.reflect.Field f : com.newtube.mobile.ui.settings.AntiBlockStrings.class.getDeclaredFields()) {
+            if (f.getType() == com.newtube.mobile.ui.settings.AntiBlockStrings.Pack.class) {
+                f.setAccessible(true);
+                com.newtube.mobile.ui.settings.AntiBlockStrings.Pack p =
+                        (com.newtube.mobile.ui.settings.AntiBlockStrings.Pack) f.get(null);
+                String n = f.getName();
+                assertTrue(n + " devUpdatesTitle", p.devUpdatesTitle != null && !p.devUpdatesTitle.trim().isEmpty());
+                assertTrue(n + " devUpdatesSummary", p.devUpdatesSummary != null && !p.devUpdatesSummary.trim().isEmpty());
+                assertTrue(n + " benchRowTitle", p.benchRowTitle != null && !p.benchRowTitle.trim().isEmpty());
+                assertTrue(n + " benchRowSummary", p.benchRowSummary != null && !p.benchRowSummary.trim().isEmpty());
+                assertTrue(n + " benchDialogTitle", p.benchDialogTitle != null && !p.benchDialogTitle.trim().isEmpty());
+                assertTrue(n + " benchConfirmMsg", p.benchConfirmMsg != null && !p.benchConfirmMsg.trim().isEmpty());
+                assertTrue(n + " benchStart", p.benchStart != null && !p.benchStart.trim().isEmpty());
+                assertTrue(n + " benchRunningFmt", p.benchRunningFmt != null && !p.benchRunningFmt.trim().isEmpty());
+                assertTrue(n + " benchDoneTitle", p.benchDoneTitle != null && !p.benchDoneTitle.trim().isEmpty());
+                assertTrue(n + " benchShare", p.benchShare != null && !p.benchShare.trim().isEmpty());
+                assertTrue(n + " benchApplyBest", p.benchApplyBest != null && !p.benchApplyBest.trim().isEmpty());
+                // Format specifier check
+                String formatted = String.format(java.util.Locale.ROOT, p.benchRunningFmt, 1, 80, 3, "test");
+                assertTrue(n + " benchRunningFmt renders", formatted.contains("1") && formatted.contains("80") && formatted.contains("test"));
+                assertTrue(n + " devUpdatesTitle no NewTube", !p.devUpdatesTitle.toLowerCase(java.util.Locale.ROOT).contains("newtube"));
+                packCount++;
+            }
+        }
+        assertEquals("all 15 packs checked for dev+benchmark strings", 15, packCount);
+        pass("testDeveloperAndBenchmarkStringsAll15Packs");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -1140,6 +1423,13 @@ public final class AntiBlockSelfTest {
         testMultiStrategySelectionPolicy();
         testDynamicSocketFactoryAndDns();
         testUpdateGate();
+        testDeveloperUpdateGateChannel();
+        testNativePostConnectKernelFlags();
+        testNativeProbeInboundTtl();
+        testPureJavaPaddingAndMultiRecord();
+        testDnsOverTcpFallback();
+        testBenchmarkCatalogParsesInNativeCiadpi();
+        testDeveloperAndBenchmarkStringsAll15Packs();
         testAutoSuggestDecisionAndParsing();
         testSettingsTranslator();
         testShortsHelper();

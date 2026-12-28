@@ -26,6 +26,7 @@ public final class AntiBlockPrefs {
     private static final int MAX_SAVED_NETWORKS = 20;
     private static final String KEY_SUGGEST_OPT_OUT = "anti_block_suggest_opt_out";
     private static final String KEY_SUGGEST_DISMISSED_MS = "anti_block_suggest_dismissed_ms";
+    private static final String KEY_DEV_UPDATES = "developer_updates_enabled";
 
     private AntiBlockPrefs() {
     }
@@ -99,6 +100,18 @@ public final class AntiBlockPrefs {
 
     public static void markSuggestDismissed(Context context, long nowMs) {
         prefs(context).edit().putLong(KEY_SUGGEST_DISMISSED_MS, nowMs).apply();
+    }
+
+    public static boolean isDeveloperUpdatesEnabled(Context context) {
+        SharedPreferences p = prefs(context);
+        if (p.contains(KEY_DEV_UPDATES)) {
+            return p.getBoolean(KEY_DEV_UPDATES, false);
+        }
+        return AntiBlockBuildFlags.isDeveloperBuild();
+    }
+
+    public static void setDeveloperUpdatesEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_DEV_UPDATES, enabled).apply();
     }
 
     public static void init(Context context) {

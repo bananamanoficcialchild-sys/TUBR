@@ -163,6 +163,7 @@ def main():
     parser.add_argument("--expected-version-name", default="1.0.1")
     parser.add_argument("--coexist-apk", default=None)
     parser.add_argument("--upgrade-from-apk", default=None)
+    parser.add_argument("--developer-build", action="store_true", default=False)
     args = parser.parse_args()
 
     pkg = args.pkg
@@ -238,6 +239,13 @@ def main():
     assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {settings_texts[:30]}"
     strat_node = find_node_by_text(root_top, "Bypass strategy")
     assert strat_node is not None, f"Expected 'Bypass strategy' row right below Anti-block! Visible: {settings_texts[:30]}"
+    bench_node = find_node_by_text(root_top, "Benchmark all techniques")
+    if args.developer_build:
+        assert bench_node is not None, f"Expected 'Benchmark all techniques' row in developer build! Visible: {settings_texts[:30]}"
+        print("[OK] Developer build confirmed: 'Benchmark all techniques' row is visible on Settings.")
+    else:
+        assert bench_node is None, f"Normal build must NOT show 'Benchmark all techniques' row! Visible: {settings_texts[:30]}"
+        print("[OK] Normal build confirmed: zero benchmark clutter on Settings.")
     assert_bottom_nav_compact(root_top, "settings opened")
     root = root_top
     print("[OK] Found 'Anti-block', 'Bypass strategy' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
