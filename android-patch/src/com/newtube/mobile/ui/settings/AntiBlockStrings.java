@@ -36,6 +36,8 @@ public final class AntiBlockStrings {
         public final String bgNotifScanningFmt;
         public final String netSwitchTestingFmt;
         public final String netSwitchAppliedFmt;
+        public final String shortsBgTitle;
+        public final String shortsBgSummary;
 
         Pack(
                 String sectionHeader,
@@ -61,7 +63,9 @@ public final class AntiBlockStrings {
                 String bgNotifActiveFmt,
                 String bgNotifScanningFmt,
                 String netSwitchTestingFmt,
-                String netSwitchAppliedFmt) {
+                String netSwitchAppliedFmt,
+                String shortsBgTitle,
+                String shortsBgSummary) {
             this.sectionHeader = sectionHeader;
             this.title = title;
             this.summary = summary;
@@ -86,6 +90,8 @@ public final class AntiBlockStrings {
             this.bgNotifScanningFmt = bgNotifScanningFmt;
             this.netSwitchTestingFmt = netSwitchTestingFmt;
             this.netSwitchAppliedFmt = netSwitchAppliedFmt;
+            this.shortsBgTitle = shortsBgTitle;
+            this.shortsBgSummary = shortsBgSummary;
         }
     }
 
@@ -113,7 +119,9 @@ public final class AntiBlockStrings {
             "Active: %1$s",
             "Scanning strategies (%1$d/%2$d)\u2026",
             "Network changed \u00b7 testing %1$d/%2$d: %3$s",
-            "Network changed \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "Network changed \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Background Shorts playback",
+            "Keep Shorts playing when the screen turns off or you switch away (off by default)"
     );
 
     private static final Pack RU = new Pack(
@@ -140,7 +148,9 @@ public final class AntiBlockStrings {
             "Активна: %1$s",
             "Подбор стратегий (%1$d/%2$d)\u2026",
             "Сеть изменилась \u00b7 тест %1$d/%2$d: %3$s",
-            "Сеть изменилась \u2192 %1$s (%2$d мс, %3$d КБ/с)"
+            "Сеть изменилась \u2192 %1$s (%2$d мс, %3$d КБ/с)",
+            "Фоновое воспроизведение Shorts",
+            "Не ставить Shorts на паузу при выключении экрана или переключении приложений (по умолчанию выкл.)"
     );
 
     private static final Pack DE = new Pack(
@@ -167,7 +177,9 @@ public final class AntiBlockStrings {
             "Aktiv: %1$s",
             "Suche Strategien (%1$d/%2$d)\u2026",
             "Netzwerk gewechselt \u00b7 teste %1$d/%2$d: %3$s",
-            "Netzwerk gewechselt \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "Netzwerk gewechselt \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Shorts im Hintergrund abspielen",
+            "Shorts weiterspielen, wenn der Bildschirm ausgeht oder du wechselst (standardmäßig aus)"
     );
 
     private static final Pack FR = new Pack(
@@ -194,7 +206,9 @@ public final class AntiBlockStrings {
             "Active : %1$s",
             "Test des stratégies (%1$d/%2$d)\u2026",
             "Réseau changé \u00b7 test %1$d/%2$d : %3$s",
-            "Réseau changé \u2192 %1$s (%2$d ms, %3$d Ko/s)"
+            "Réseau changé \u2192 %1$s (%2$d ms, %3$d Ko/s)",
+            "Lecture des Shorts en arrière-plan",
+            "Continuer la lecture des Shorts lorsque l'écran s'éteint ou que vous quittez l'app (désactivé par défaut)"
     );
 
     private static final Pack ES = new Pack(
@@ -221,7 +235,9 @@ public final class AntiBlockStrings {
             "Activa: %1$s",
             "Probando estrategias (%1$d/%2$d)\u2026",
             "Red cambiada \u00b7 test %1$d/%2$d: %3$s",
-            "Red cambiada \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "Red cambiada \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Reproducir Shorts en segundo plano",
+            "Mantener los Shorts reproduciéndose al apagar la pantalla o cambiar de app (desactivado por defecto)"
     );
 
     private static final Pack PT = new Pack(
@@ -248,7 +264,9 @@ public final class AntiBlockStrings {
             "Ativa: %1$s",
             "Testando estratégias (%1$d/%2$d)\u2026",
             "Rede alterada \u00b7 teste %1$d/%2$d: %3$s",
-            "Rede alterada \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "Rede alterada \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Reproduzir Shorts em segundo plano",
+            "Continuar reproduzindo Shorts ao desligar a tela ou trocar de app (desativado por padrão)"
     );
 
     private static final Pack IT = new Pack(
@@ -275,7 +293,9 @@ public final class AntiBlockStrings {
             "Attiva: %1$s",
             "Test strategie (%1$d/%2$d)\u2026",
             "Rete cambiata \u00b7 test %1$d/%2$d: %3$s",
-            "Rete cambiata \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "Rete cambiata \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Riproduzione Shorts in background",
+            "Continua a riprodurre gli Shorts quando lo schermo si spegne o cambi app (disattivato per impostazione predefinita)"
     );
 
     private static final Pack ZH = new Pack(
@@ -302,7 +322,9 @@ public final class AntiBlockStrings {
             "当前：%1$s",
             "正在扫描策略 (%1$d/%2$d)\u2026",
             "网络已切换 \u00b7 测试 %1$d/%2$d：%3$s",
-            "网络已切换 \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "网络已切换 \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "后台播放 Shorts",
+            "关闭屏幕或切换应用时继续播放 Shorts（默认关闭）"
     );
 
     private static final Pack JA = new Pack(
@@ -329,7 +351,9 @@ public final class AntiBlockStrings {
             "有効: %1$s",
             "戦略をスキャン中 (%1$d/%2$d)\u2026",
             "ネットワーク変更 \u00b7 テスト %1$d/%2$d: %3$s",
-            "ネットワーク変更 \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "ネットワーク変更 \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Shortsのバックグラウンド再生",
+            "画面オフや他アプリへの切り替え時もShortsを再生し続ける（デフォルトはオフ）"
     );
 
     private static final Pack KO = new Pack(
@@ -356,7 +380,9 @@ public final class AntiBlockStrings {
             "활성: %1$s",
             "전략 스캔 중 (%1$d/%2$d)\u2026",
             "네트워크 변경 \u00b7 테스트 %1$d/%2$d: %3$s",
-            "네트워크 변경 \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "네트워크 변경 \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Shorts 백그라운드 재생",
+            "화면이 꺼지거나 다른 화면으로 이동해도 Shorts 계속 재생 (기본값: 꺼짐)"
     );
 
     private static final Pack AR = new Pack(
@@ -383,7 +409,9 @@ public final class AntiBlockStrings {
             "نشط: %1$s",
             "فحص الاستراتيجيات (%1$d/%2$d)\u2026",
             "تغيرت الشبكة \u00b7 اختبار %1$d/%2$d: %3$s",
-            "تغيرت الشبكة \u2192 %1$s (%2$d مللي ثانية، %3$d كيلوبايت/ث)"
+            "تغيرت الشبكة \u2192 %1$s (%2$d مللي ثانية، %3$d كيلوبايت/ث)",
+            "تشغيل Shorts في الخلفية",
+            "الاستمرار في تشغيل Shorts عند إطفاء الشاشة أو التبديل لتطبيق آخر (موقوف افتراضياً)"
     );
 
     private static final Pack TR = new Pack(
@@ -410,7 +438,9 @@ public final class AntiBlockStrings {
             "Etkin: %1$s",
             "Stratejiler taranıyor (%1$d/%2$d)\u2026",
             "Ağ değişti \u00b7 test %1$d/%2$d: %3$s",
-            "Ağ değişti \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "Ağ değişti \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Shorts arka plan oynatma",
+            "Ekran kapandığında veya başka uygulamaya geçtiğinizde Shorts oynatmaya devam et (varsayılan kapalı)"
     );
 
     private static final Pack UK = new Pack(
@@ -437,7 +467,9 @@ public final class AntiBlockStrings {
             "Активна: %1$s",
             "Підбір стратегій (%1$d/%2$d)\u2026",
             "Мережа змінилася \u00b7 тест %1$d/%2$d: %3$s",
-            "Мережа змінилася \u2192 %1$s (%2$d мс, %3$d КБ/с)"
+            "Мережа змінилася \u2192 %1$s (%2$d мс, %3$d КБ/с)",
+            "Фонове відтворення Shorts",
+            "Не ставити Shorts на паузу при вимкненні екрана або перемиканні програм (типово вимк.)"
     );
 
     private static final Pack PL = new Pack(
@@ -464,7 +496,9 @@ public final class AntiBlockStrings {
             "Aktywna: %1$s",
             "Skanowanie strategii (%1$d/%2$d)\u2026",
             "Zmiana sieci \u00b7 test %1$d/%2$d: %3$s",
-            "Zmiana sieci \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "Zmiana sieci \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "Odtwarzanie Shorts w tle",
+            "Odtwarzaj Shorts dalej po wyłączeniu ekranu lub przełączeniu aplikacji (domyślnie wył.)"
     );
 
     private static final Pack HI = new Pack(
@@ -491,7 +525,9 @@ public final class AntiBlockStrings {
             "सक्रिय: %1$s",
             "रणनीतियों की जाँच (%1$d/%2$d)\u2026",
             "नेटवर्क बदला \u00b7 जाँच %1$d/%2$d: %3$s",
-            "नेटवर्क बदला \u2192 %1$s (%2$d ms, %3$d KB/s)"
+            "नेटवर्क बदला \u2192 %1$s (%2$d ms, %3$d KB/s)",
+            "बैकग्राउंड में Shorts प्लेबैक",
+            "स्क्रीन बंद करने या अन्य ऐप पर जाने पर भी Shorts चलाते रहें (डिफ़ॉल्ट रूप से बंद)"
     );
 
     private AntiBlockStrings() {

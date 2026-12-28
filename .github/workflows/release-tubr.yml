@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.19'
+        default: 'v1.0.20'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -98,7 +98,7 @@ jobs:
       - name: Patch, rebrand, sign & verify all 4 TUBR APKs
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.19' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
           TUBR_KEYSTORE_PASSWORD: ${{ secrets.TUBR_KEYSTORE_PASSWORD }}
           TUBR_KEY_ALIAS: ${{ secrets.TUBR_KEY_ALIAS }}
           TUBR_KEY_PASSWORD: ${{ secrets.TUBR_KEY_PASSWORD }}
@@ -175,7 +175,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           BASE_TAG: ${{ github.event.inputs.base_tag || 'v1.17.35' }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.19' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
           PREV_TUBR_X86: ${{ env.PREV_TUBR_X86 }}
         with:
           api-level: 30
@@ -187,7 +187,7 @@ jobs:
 
       - name: Generate tubr.json
         env:
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.19' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           ANTI_BLOCK_HASH="ab-$(find android-patch/src android-patch/native -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)"
@@ -237,10 +237,10 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Fixed permanent Shorts loading deadlock when the feed returned empty/null silently.",
-                  "Added 3-tier resilient Shorts feed fallback (unauth web -> auth web -> TV) and preserved the first Short when continuation returns null.",
-                  "Added full Shorts playback recovery (evict cache, invalidate YouTubeServiceManager cache, anchorRouteToVideo, mark 403/410 route forbidden or switchNextFormat, evict OkHttp pool, and re-fetch fresh format info) plus cascading SABR/DASH/DASH-URL/HLS/URL source building.",
-                  "Added smart 1-Short-ahead preload: on slow/bad Wi-Fi the current Short always loads first (canceling any stale preload), then strictly the next Short (pos + 1) starts loading as soon as the current Short finishes loading."
+                  "Shorts now pause immediately whenever the screen turns off, the device is locked, you switch apps/Home, or you navigate away to another tab or screen (both Shorts tab and Shorts opened in the main player).",
+                  "Added an opt-in \"Background Shorts playback\" toggle in Playback settings (OFF by default, localized across all 14 languages + English) if you ever want Shorts to keep playing off-screen.",
+                  "Regular (non-Short) videos keep full background audio and Picture-in-Picture unchanged.",
+                  "Includes everything from v1.0.19 (resilient Shorts feed + playback recovery and smart 1-Short-ahead preload)."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -263,7 +263,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.19' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.20' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
         run: |
           VER="${NEW_TAG#v}"
@@ -293,22 +293,21 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Shorts Loading Recovery + Smart 1-Ahead Preload
-          - **Smart 1-Short-ahead preload (faster swiping, bad-Wi-Fi safe):** always loads the current Short **first** (and cancels any stale preload immediately when a new Short starts loading). As soon as the current Short finishes loading (\`onIsLoadingChanged(false)\`, \`STATE_READY\` at ≥95%, or \`STATE_ENDED\`), it begins preloading **strictly the next Short (\`pos + 1\`)** — never \`pos + 2\`.
-          - **Fixed permanent Shorts deadlock:** empty/null feed responses now emit an error instead of silently completing, and \`mLoadingFeed\` is automatically cleared whenever \`mFeedDisposable\` is disposed or null.
-          - **3-tier resilient Shorts feed fetch:** tries lean unauthenticated web first, then authenticated web, then TV fallback, and preserves the first Short item if continuation returns \`null\`.
-          - **Full Shorts playback recovery (matching regular videos):** player errors, format-fetch errors, and null media sources now evict the Short's format cache, invalidate \`YouTubeServiceManager\`'s cache, call \`anchorRouteToVideo\`, mark HTTP 403/410 routes forbidden (or rotate via \`switchNextFormat()\` + evict pooled OkHttp connections), and re-fetch fresh \`MediaItemFormatInfo\`.
-          - **Cascading source builder + diagnostics:** safely tries preferred SABR → DASH → SABR → DASH URL manifest → HLS → URL list with per-step try/catch and detailed \`TubrShorts\` logcat diagnostics (incl. \`isUnplayable\`, \`isBotCheckRequired\`, and \`getPlayabilityReason\`).
-          - **Everything from \`v1.0.18\` preserved:** outward-facing dyadic radial **T** rays on launch, bottom bar accent progress behind crisp white icons, background keepalive (\`AntiBlockKeepaliveService\`), saved Wi-Fi / per-network auto-rescan (up to 20 networks), Top 5 MegaFon winners (\`step_split_wide\` default), 9 themes, Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
+          ### What's New in **Tubr \`$VER\`** — Auto-Pause Shorts When Off-Screen
+          - **Instant off-screen Shorts pause:** Shorts now pause immediately when the screen turns off, the device is locked, you press Home / switch apps, or you switch away to another tab or screen.
+          - **Covers both Shorts players:** enforced in both the **Shorts tab** (\`ShortsFeedController\` / \`MobileBrowseActivity\`) and **Shorts opened in the main video player** (\`MobilePlaybackActivity\`, disabling background audio & PiP for Shorts only).
+          - **Opt-in toggle in Playback settings:** added **Background Shorts playback** (**OFF by default**, localized across all 14 languages + English) so you can allow Shorts to keep playing off-screen only if you choose.
+          - **Regular videos untouched:** non-Short videos keep full background audio, Picture-in-Picture, and existing playback / Anti-block behavior unchanged.
+          - **Everything from \`v1.0.19\` preserved:** resilient 3-tier Shorts feed fetch + playback recovery, smart 1-Short-ahead preload (current Short always loads first on bad Wi-Fi), outward-facing dyadic radial **T** rays on launch, bottom bar accent progress behind crisp white icons, background keepalive (\`AntiBlockKeepaliveService\`), saved Wi-Fi / per-network auto-rescan (up to 20 networks), Top 5 MegaFon winners (\`step_split_wide\` default), 9 themes, Red **T** logos, 14-language UI & Settings i18n, and permanent TUBR release key (SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`).
 
           ### Direct Downloads
           - **Most modern Android phones:** \`TUBR_${VER}_arm64-v8a.apk\`
           - **Universal:** \`TUBR_${VER}_universal.apk\`
 
           ### Verified Before Release
-          - All **19** unit & host \`libciadpi.so\` tests (including \`testShortsRecoveryHelpers\` and \`testShortsNextPreloadGate\`) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
+          - All **20** unit & host \`libciadpi.so\` tests (including \`testShortsOffScreenPausePolicy\` checking policy matrix, default-OFF opt-in, and all 15 \`AntiBlockStrings\` packs) + branding XMLs + all 14 locale & 14 Settings i18n JSON packs passed.
           - All 4 APKs passed \`apksigner verify\`, \`aapt2 dump badging\`, \`libciadpi.so\`, **T** logos, and all 14 bundled \`assets/tubr_settings_i18n/*.json\` checks.
-          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.18\` → \`$VER\`, compact bottom-nav height guard, \`AntiBlockKeepaliveService\` start/stop, real video launch, live Shorts feed + playback check with Anti-block ON, English + Russian Settings verified.
+          - **Live Android emulator E2E passed:** coexistence with NewTube \`v1.17.35\`, in-place upgrade \`v1.0.19\` → \`$VER\`, compact bottom-nav height guard, \`AntiBlockKeepaliveService\` start/stop, real video launch, live Shorts feed + playback check with Anti-block ON, English + Russian Settings verified.
           EOF
           )"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then

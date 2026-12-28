@@ -1070,6 +1070,62 @@ public final class AntiBlockSelfTest {
         pass("testShortsNextPreloadGate");
     }
 
+    private static void testShortsOffScreenPausePolicy() throws Exception {
+        // Pure decision matrix for off-screen Shorts pause
+        assertTrue("bg=false visible=true screen=on unlocked -> play",
+                com.newtube.mobile.ui.common.ShortsHelper.shouldPlayShortNow(false, true, true, false));
+        assertTrue("bg=false visible=true screen=off unlocked -> pause",
+                !com.newtube.mobile.ui.common.ShortsHelper.shouldPlayShortNow(false, true, false, false));
+        assertTrue("bg=false visible=true screen=on locked -> pause",
+                !com.newtube.mobile.ui.common.ShortsHelper.shouldPlayShortNow(false, true, true, true));
+        assertTrue("bg=false visible=false screen=on unlocked -> pause",
+                !com.newtube.mobile.ui.common.ShortsHelper.shouldPlayShortNow(false, false, true, false));
+        assertTrue("bg=true visible=false screen=off locked -> play (user opted in)",
+                com.newtube.mobile.ui.common.ShortsHelper.shouldPlayShortNow(true, false, false, true));
+
+        // Preference override helpers (default OFF -> pauses when off-screen)
+        com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
+        assertTrue("default background Shorts is OFF",
+                !com.newtube.mobile.ui.common.ShortsHelper.isBackgroundShortsEnabled(null));
+        assertTrue("default pauses Short off-screen",
+                com.newtube.mobile.ui.common.ShortsHelper.shouldPauseShortWhenOffScreen(null));
+        com.newtube.mobile.ui.common.ShortsHelper.setBackgroundShortsForTest(false);
+        assertTrue("explicit OFF pauses Short off-screen",
+                com.newtube.mobile.ui.common.ShortsHelper.shouldPauseShortWhenOffScreen(null));
+        com.newtube.mobile.ui.common.ShortsHelper.setBackgroundShortsForTest(true);
+        assertTrue("explicit ON allows Short off-screen",
+                !com.newtube.mobile.ui.common.ShortsHelper.shouldPauseShortWhenOffScreen(null));
+        com.newtube.mobile.ui.common.ShortsHelper.resetRetryStateForTest();
+
+        // Host visibility flag
+        com.newtube.mobile.ui.common.ShortsHelper.setShortsHostVisible(false);
+        assertTrue("host hidden -> false", !com.newtube.mobile.ui.common.ShortsHelper.isShortsHostVisible());
+        com.newtube.mobile.ui.common.ShortsHelper.setShortsHostVisible(true);
+        assertTrue("host visible -> true", com.newtube.mobile.ui.common.ShortsHelper.isShortsHostVisible());
+
+        // Verify all 15 AntiBlockStrings packs have non-empty, NewTube-free shortsBgTitle & shortsBgSummary
+        int packCount = 0;
+        for (java.lang.reflect.Field f : com.newtube.mobile.ui.settings.AntiBlockStrings.class.getDeclaredFields()) {
+            if (f.getType() == com.newtube.mobile.ui.settings.AntiBlockStrings.Pack.class) {
+                f.setAccessible(true);
+                com.newtube.mobile.ui.settings.AntiBlockStrings.Pack p =
+                        (com.newtube.mobile.ui.settings.AntiBlockStrings.Pack) f.get(null);
+                assertTrue("pack " + f.getName() + " non-null", p != null);
+                assertTrue("pack " + f.getName() + " shortsBgTitle non-empty",
+                        p.shortsBgTitle != null && !p.shortsBgTitle.trim().isEmpty());
+                assertTrue("pack " + f.getName() + " shortsBgSummary non-empty",
+                        p.shortsBgSummary != null && !p.shortsBgSummary.trim().isEmpty());
+                assertTrue("pack " + f.getName() + " title no NewTube",
+                        !p.shortsBgTitle.toLowerCase(java.util.Locale.ROOT).contains("newtube"));
+                assertTrue("pack " + f.getName() + " summary no NewTube",
+                        !p.shortsBgSummary.toLowerCase(java.util.Locale.ROOT).contains("newtube"));
+                packCount++;
+            }
+        }
+        assertEquals("all 15 AntiBlockStrings packs checked", 15, packCount);
+        pass("testShortsOffScreenPausePolicy");
+    }
+
     public static void main(String[] args) throws Exception {
         System.out.println("Running AntiBlockSelfTest...");
         testTlsRecordLayerSplitting();
@@ -1089,6 +1145,7 @@ public final class AntiBlockSelfTest {
         testShortsHelper();
         testShortsRecoveryHelpers();
         testShortsNextPreloadGate();
+        testShortsOffScreenPausePolicy();
         testNetworkMonitorPolicy();
         testLaunchLogoRays();
         System.out.println("ALL " + passed + " TESTS PASSED.");

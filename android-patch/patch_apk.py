@@ -1412,6 +1412,306 @@ def hook_glide_module(unpacked):
     print("  [hooked] NewTubeGlideModule.smali :: registerComponents")
 
 
+def hook_shorts_offscreen_pause(unpacked):
+    # 1. Settings toggle in Playback settings page (default OFF)
+    player_pages_path = find_single(unpacked, "com/newtube/mobile/ui/settings/PlayerPages.smali")
+
+    def tx_player_pages_playback(body):
+        anchor = "    new-instance v6, Lcom/newtube/mobile/ui/settings/SettingsPages$Page;\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique SettingsPages$Page anchor in PlayerPages.playback")
+        inject = (
+            "    invoke-static {p0, v0}, Lcom/newtube/mobile/ui/settings/AntiBlockSettingsHelper;->appendShortsPlaybackRow(Landroid/content/Context;Ljava/util/List;)V\n\n"
+            + anchor
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(
+        player_pages_path,
+        "public static playback(Landroid/content/Context;)Lcom/newtube/mobile/ui/settings/SettingsPages$Page;",
+        tx_player_pages_playback,
+    )
+
+    # 2. MobileBrowseActivity: host visibility, screen-off receiver registration, and off-screen pause
+    browse_act_path = find_single(unpacked, "com/newtube/mobile/ui/browse/MobileBrowseActivity.smali")
+
+    def tx_browse_on_pause(body):
+        anchor = (
+            "    .line 3250\n"
+            "    :cond_0\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/MobileBrowseActivity;->mShortsController:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    if-eqz v0, :cond_1\n\n"
+            "    .line 3251\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/MobileBrowseActivity;->mShortsController:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    invoke-virtual {v0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->pause()V\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique mShortsController.pause anchor in MobileBrowseActivity.onPause")
+        inject = (
+            "    .line 3250\n"
+            "    :cond_0\n"
+            "    const/4 v0, 0x0\n\n"
+            "    invoke-static {v0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->setShortsHostVisible(Z)V\n\n"
+            "    invoke-static {p0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPauseShortWhenOffScreen(Landroid/content/Context;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_1\n\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/MobileBrowseActivity;->mShortsController:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    if-eqz v0, :cond_1\n\n"
+            "    .line 3251\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/MobileBrowseActivity;->mShortsController:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    invoke-virtual {v0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->pause()V\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(browse_act_path, "public onPause()V", tx_browse_on_pause)
+
+    def tx_browse_on_stop(body):
+        anchor = "    invoke-super {p0}, Landroidx/fragment/app/FragmentActivity;->onStop()V\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique super.onStop anchor in MobileBrowseActivity.onStop")
+        inject = (
+            anchor + "\n"
+            "    const/4 v0, 0x0\n\n"
+            "    invoke-static {v0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->setShortsHostVisible(Z)V\n\n"
+            "    invoke-static {p0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPauseShortWhenOffScreen(Landroid/content/Context;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_stop_skip\n\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/MobileBrowseActivity;->mShortsController:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    if-eqz v0, :cond_ab_stop_skip\n\n"
+            "    invoke-virtual {v0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->pause()V\n\n"
+            "    :cond_ab_stop_skip\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(browse_act_path, "public onStop()V", tx_browse_on_stop)
+
+    def tx_browse_on_resume(body):
+        anchor = (
+            "    .line 3045\n"
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/MobileBrowseActivity;->mShortsController:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique mShortsController.resume anchor in MobileBrowseActivity.onResume")
+        inject = (
+            "    const/4 v1, 0x1\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->setShortsHostVisible(Z)V\n\n"
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/MobileBrowseActivity;->mShortsController:Lcom/newtube/mobile/ui/browse/ShortsFeedController;\n\n"
+            "    if-eqz v1, :cond_ab_res_skip_reg\n\n"
+            "    invoke-static {p0, v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->registerShortsController(Landroid/content/Context;Ljava/lang/Object;)V\n\n"
+            "    :cond_ab_res_skip_reg\n"
+            + anchor
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(browse_act_path, "public onResume()V", tx_browse_on_resume)
+
+    # 3. ShortsFeedController: guard all async/resume play-when-ready transitions
+    shorts_path = find_single(unpacked, "com/newtube/mobile/ui/browse/ShortsFeedController.smali")
+    with open(shorts_path, "r", encoding="utf-8") as f:
+        sfc_txt = f.read()
+    if ".method public tubrPlayWhenReadyIfAllowed(" not in sfc_txt:
+        pwr_method = (
+            "\n\n.method public tubrPlayWhenReadyIfAllowed()V\n"
+            "    .locals 2\n\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    if-nez v0, :cond_ab_pwr_chk\n\n"
+            "    return-void\n\n"
+            "    :cond_ab_pwr_chk\n"
+            "    iget-object v1, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mActivity:Landroidx/fragment/app/FragmentActivity;\n\n"
+            "    invoke-static {v1}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPlayShortNow(Landroid/content/Context;)Z\n\n"
+            "    move-result v1\n\n"
+            "    invoke-interface {v0, v1}, Landroidx/media3/common/Player;->setPlayWhenReady(Z)V\n\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        with open(shorts_path, "w", encoding="utf-8") as f:
+            f.write(sfc_txt + pwr_method)
+        print("  [hooked] ShortsFeedController.smali :: added tubrPlayWhenReadyIfAllowed")
+
+    def tx_sfc_resume(body):
+        anchor = (
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayingVideoId:Ljava/lang/String;\n\n"
+            "    if-eqz v0, :cond_0\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique resume anchor in ShortsFeedController.resume")
+        inject = (
+            anchor + "\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mActivity:Landroidx/fragment/app/FragmentActivity;\n\n"
+            "    invoke-static {v0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPlayShortNow(Landroid/content/Context;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :cond_ab_res_ok\n\n"
+            "    return-void\n\n"
+            "    :cond_ab_res_ok\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(shorts_path, "public resume()V", tx_sfc_resume)
+
+    def tx_sfc_replay(body):
+        anchor = (
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    const/4 v1, 0x1\n\n"
+            "    invoke-interface {v0, v1}, Landroidx/media3/common/Player;->setPlayWhenReady(Z)V\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique setPlayWhenReady anchor in ShortsFeedController.replayCurrentShort")
+        inject = "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrPlayWhenReadyIfAllowed()V\n"
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(shorts_path, "private replayCurrentShort()V", tx_sfc_replay)
+
+    def tx_sfc_start_fresh_pwr(body):
+        local_anchor = (
+            "    iget-object v3, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    invoke-interface {v3, v2}, Landroidx/media3/common/Player;->setPlayWhenReady(Z)V\n"
+        )
+        cached_anchor = (
+            "    iget-object v4, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    invoke-interface {v4, v2}, Landroidx/media3/common/Player;->setPlayWhenReady(Z)V\n"
+        )
+        if body.count(local_anchor) != 1 or body.count(cached_anchor) != 1:
+            raise RuntimeError("Could not find unique setPlayWhenReady anchors in ShortsFeedController.startFreshLoad")
+        inject = "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrPlayWhenReadyIfAllowed()V\n"
+        body = body.replace(local_anchor, inject, 1)
+        return body.replace(cached_anchor, inject, 1)
+
+    replace_method_region(
+        shorts_path,
+        "private startFreshLoad(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;Lcom/newtube/mobile/ui/browse/ShortsFeedController$ShortViewHolder;)V",
+        tx_sfc_start_fresh_pwr,
+    )
+
+    def tx_sfc_lambda1_pwr(body):
+        anchor = (
+            "    iget-object v2, p0, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    const/4 v3, 0x1\n\n"
+            "    invoke-interface {v2, v3}, Landroidx/media3/common/Player;->setPlayWhenReady(Z)V\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique setPlayWhenReady anchor in ShortsFeedController.lambda$startFreshLoad$1")
+        inject = "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/browse/ShortsFeedController;->tubrPlayWhenReadyIfAllowed()V\n"
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(
+        shorts_path,
+        "private synthetic lambda$startFreshLoad$1(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;Lcom/newtube/mobile/ui/browse/ShortsFeedController$ShortViewHolder;Ljava/util/AbstractMap$SimpleEntry;)V",
+        tx_sfc_lambda1_pwr,
+    )
+
+    # 4. MobilePlaybackActivity: pause Shorts on off-screen/screen-off, skip PiP & background audio for Shorts
+    mpa_path = find_single(unpacked, "com/newtube/mobile/ui/playback/MobilePlaybackActivity.smali")
+    with open(mpa_path, "r", encoding="utf-8") as f:
+        mpa_txt = f.read()
+    mpa_extra = ""
+    if ".method public tubrIsShortBlockingBackground(" not in mpa_txt:
+        mpa_extra += (
+            "\n\n.method public tubrIsShortBlockingBackground()Z\n"
+            "    .locals 2\n\n"
+            "    invoke-static {p0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->shouldPauseShortWhenOffScreen(Landroid/content/Context;)Z\n\n"
+            "    move-result v0\n\n"
+            "    const/4 v1, 0x0\n\n"
+            "    if-nez v0, :cond_ab_blk_chk\n\n"
+            "    return v1\n\n"
+            "    :cond_ab_blk_chk\n"
+            "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->getVideo()Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;\n\n"
+            "    move-result-object v0\n\n"
+            "    if-nez v0, :cond_ab_blk_vid\n\n"
+            "    return v1\n\n"
+            "    :cond_ab_blk_vid\n"
+            "    invoke-static {v0}, Lcom/newtube/mobile/ui/common/ShortsFilter;->isShort(Lcom/liskovsoft/smartyoutubetv2/common/app/models/data/Video;)Z\n\n"
+            "    move-result v0\n\n"
+            "    return v0\n"
+            ".end method\n"
+        )
+    if ".method public tubrPauseIfShortOffScreen(" not in mpa_txt:
+        mpa_extra += (
+            "\n\n.method public tubrPauseIfShortOffScreen()V\n"
+            "    .locals 2\n\n"
+            "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->tubrIsShortBlockingBackground()Z\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :cond_ab_pause_short\n\n"
+            "    return-void\n\n"
+            "    :cond_ab_pause_short\n"
+            "    const/4 v1, 0x0\n\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->mExoPlayerController:Lcom/newtube/mobile/player/Media3PlayerController;\n\n"
+            "    if-eqz v0, :cond_ab_pause_p\n\n"
+            "    invoke-virtual {v0, v1}, Lcom/newtube/mobile/player/Media3PlayerController;->setPlayWhenReady(Z)V\n\n"
+            "    :cond_ab_pause_p\n"
+            "    iget-object v0, p0, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->mPlayer:Landroidx/media3/exoplayer/ExoPlayer;\n\n"
+            "    if-eqz v0, :cond_ab_pause_done\n\n"
+            "    invoke-interface {v0, v1}, Landroidx/media3/common/Player;->setPlayWhenReady(Z)V\n\n"
+            "    :cond_ab_pause_done\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+    if mpa_extra:
+        with open(mpa_path, "w", encoding="utf-8") as f:
+            f.write(mpa_txt + mpa_extra)
+        print("  [hooked] MobilePlaybackActivity.smali :: added tubrIsShortBlockingBackground & tubrPauseIfShortOffScreen")
+
+    def tx_mpa_on_resume(body):
+        anchor = "    invoke-super {p0}, Lcom/newtube/mobile/ui/common/MobileActivity;->onResume()V\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique super.onResume anchor in MobilePlaybackActivity.onResume")
+        inject = (
+            anchor + "\n"
+            "    invoke-static {p0, p0}, Lcom/newtube/mobile/ui/common/ShortsHelper;->registerPlaybackActivity(Landroid/content/Context;Ljava/lang/Object;)V\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(mpa_path, "public onResume()V", tx_mpa_on_resume)
+
+    def tx_mpa_on_pause(body):
+        anchor = "    .line 2066\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique entry anchor in MobilePlaybackActivity.onPause")
+        inject = (
+            "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->tubrPauseIfShortOffScreen()V\n\n"
+            + anchor
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(mpa_path, "public onPause()V", tx_mpa_on_pause)
+
+    def tx_mpa_on_user_leave(body):
+        anchor = "    invoke-super {p0}, Landroidx/activity/ComponentActivity;->onUserLeaveHint()V\n"
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique super.onUserLeaveHint anchor in MobilePlaybackActivity.onUserLeaveHint")
+        inject = (
+            anchor + "\n"
+            "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->tubrIsShortBlockingBackground()Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :cond_ab_leave_ok\n\n"
+            "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->tubrPauseIfShortOffScreen()V\n\n"
+            "    return-void\n\n"
+            "    :cond_ab_leave_ok\n"
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(mpa_path, "public onUserLeaveHint()V", tx_mpa_on_user_leave)
+
+    def tx_mpa_on_stop(body):
+        anchor = (
+            "    .line 2112\n"
+            "    invoke-direct {p0, v0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->setBackgroundAudioMode(Z)V\n"
+        )
+        if body.count(anchor) != 1:
+            raise RuntimeError("Could not find unique setBackgroundAudioMode anchor in MobilePlaybackActivity.onStop")
+        inject = (
+            "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->tubrIsShortBlockingBackground()Z\n\n"
+            "    move-result v2\n\n"
+            "    if-eqz v2, :cond_ab_stop_allow_bg\n\n"
+            "    invoke-virtual {p0}, Lcom/newtube/mobile/ui/playback/MobilePlaybackActivity;->tubrPauseIfShortOffScreen()V\n\n"
+            "    goto :cond_2\n\n"
+            "    :cond_ab_stop_allow_bg\n"
+            + anchor
+        )
+        return body.replace(anchor, inject, 1)
+
+    replace_method_region(mpa_path, "public onStop()V", tx_mpa_on_stop)
+
+
 def hook_launch_overlay(unpacked):
     path = find_single(unpacked, "com/newtube/mobile/ui/common/LiquidGlassLaunchOverlay.smali")
 
@@ -2024,6 +2324,7 @@ def main():
         hook_okhttp_warmer(unpacked)
         hook_shorts_speed(unpacked)
         hook_shorts_detection(unpacked)
+        hook_shorts_offscreen_pause(unpacked)
         hook_glide_module(unpacked)
         hook_settings_page_fragment(unpacked)
         hook_player_pages(unpacked)

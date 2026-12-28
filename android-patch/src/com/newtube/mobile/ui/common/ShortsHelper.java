@@ -1,7 +1,20 @@
 package com.newtube.mobile.ui.common;
 
+import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+
 import com.liskovsoft.sharedutils.okhttp.AntiBlockHook;
 
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.util.Locale;
 
 /**
@@ -273,11 +286,179 @@ public final class ShortsHelper {
         safeLog("error stage=" + stage + " video=" + videoId + " err=" + errDesc);
     }
 
+    private static final String PREFS_NAME = "newtube_anti_block";
+    private static final String KEY_SHORTS_BG_PLAY = "shorts_background_play";
+
+    private static volatile Boolean sBackgroundShortsEnabled = null;
+    private static volatile boolean sShortsHostVisible = true;
+    private static volatile boolean sScreenOffReceiverRegistered = false;
+    private static volatile WeakReference<Object> sShortsControllerRef = null;
+    private static volatile WeakReference<Object> sPlaybackActivityRef = null;
+
+    public static boolean isBackgroundShortsEnabled(Context context) {
+        Boolean cached = sBackgroundShortsEnabled;
+        if (cached != null) {
+            return cached;
+        }
+        if (context == null) {
+            return false;
+        }
+        boolean value = false;
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            value = prefs.getBoolean(KEY_SHORTS_BG_PLAY, false);
+        } catch (Throwable ignored) {
+        }
+        sBackgroundShortsEnabled = value;
+        return value;
+    }
+
+    public static void setBackgroundShortsEnabled(Context context, boolean enabled) {
+        sBackgroundShortsEnabled = enabled;
+        if (context == null) {
+            return;
+        }
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putBoolean(KEY_SHORTS_BG_PLAY, enabled).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void setBackgroundShortsForTest(Boolean override) {
+        sBackgroundShortsEnabled = override;
+    }
+
+    public static void setShortsHostVisible(boolean visible) {
+        sShortsHostVisible = visible;
+    }
+
+    public static boolean isShortsHostVisible() {
+        return sShortsHostVisible;
+    }
+
+    public static boolean shouldPauseShortWhenOffScreen(Context context) {
+        return !isBackgroundShortsEnabled(context);
+    }
+
+    public static boolean shouldPlayShortNow(
+            boolean backgroundAllowed,
+            boolean hostVisible,
+            boolean screenInteractive,
+            boolean keyguardLocked) {
+        if (backgroundAllowed) {
+            return true;
+        }
+        return hostVisible && screenInteractive && !keyguardLocked;
+    }
+
+    public static boolean shouldPlayShortNow(Context context) {
+        if (isBackgroundShortsEnabled(context)) {
+            return true;
+        }
+        boolean interactive = true;
+        boolean locked = false;
+        if (context != null) {
+            try {
+                PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    interactive = pm.isInteractive();
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
+                if (km != null) {
+                    locked = km.isKeyguardLocked();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return shouldPlayShortNow(false, sShortsHostVisible, interactive, locked);
+    }
+
+    public static void registerShortsController(Context context, Object controller) {
+        if (controller != null) {
+            sShortsControllerRef = new WeakReference<>(controller);
+        }
+        ensureScreenOffReceiver(context);
+    }
+
+    public static void registerPlaybackActivity(Context context, Object activity) {
+        if (activity != null) {
+            sPlaybackActivityRef = new WeakReference<>(activity);
+        }
+        ensureScreenOffReceiver(context);
+    }
+
+    private static void ensureScreenOffReceiver(Context context) {
+        if (context == null || sScreenOffReceiverRegistered) {
+            return;
+        }
+        ScreenOffGuard.ensureRegistered(context);
+    }
+
+    private static final class ScreenOffGuard {
+        static synchronized void ensureRegistered(Context context) {
+            if (sScreenOffReceiverRegistered || context == null) {
+                return;
+            }
+            try {
+                Context app = context.getApplicationContext();
+                if (app == null) {
+                    app = context;
+                }
+                BroadcastReceiver receiver = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context ctx, Intent intent) {
+                        if (intent == null || !Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                            return;
+                        }
+                        setShortsHostVisible(false);
+                        if (isBackgroundShortsEnabled(ctx)) {
+                            return;
+                        }
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            invokeZeroArg(sShortsControllerRef, "pause");
+                            invokeZeroArg(sPlaybackActivityRef, "tubrPauseIfShortOffScreen");
+                            safeLog("screen_off paused_shorts");
+                        });
+                    }
+                };
+                IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+                if (Build.VERSION.SDK_INT >= 33) {
+                    app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                } else {
+                    app.registerReceiver(receiver, filter);
+                }
+                sScreenOffReceiverRegistered = true;
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void invokeZeroArg(WeakReference<Object> ref, String methodName) {
+        if (ref == null) {
+            return;
+        }
+        Object target = ref.get();
+        if (target == null) {
+            return;
+        }
+        try {
+            Method m = target.getClass().getMethod(methodName);
+            m.invoke(target);
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static synchronized void resetRetryStateForTest() {
         sLastRetriedShortId = null;
         sLastShortRetryAtMs = 0L;
         sRetryShortCount = 0;
         sLastFeedRetryAtMs = 0L;
         sFeedRetryCount = 0;
+        sBackgroundShortsEnabled = null;
+        sShortsHostVisible = true;
     }
 }

@@ -79,6 +79,18 @@ public final class AntiBlockSettingsHelper {
         rows.add(strategyRow);
     }
 
+    public static void appendShortsPlaybackRow(final Context context, List<SettingsRow> rows) {
+        AntiBlockStrings.Pack s = AntiBlockStrings.get(context);
+        SettingsRow shortsBgRow = SettingsRow.toggle(
+                s.shortsBgTitle,
+                s.shortsBgSummary,
+                () -> com.newtube.mobile.ui.common.ShortsHelper.isBackgroundShortsEnabled(context),
+                on -> com.newtube.mobile.ui.common.ShortsHelper.setBackgroundShortsEnabled(context, on)
+        );
+        shortsBgRow.keywords("shorts background screen off pause play " + s.extraKeywords);
+        rows.add(shortsBgRow);
+    }
+
     public static int proxyDataSource(Context context, boolean proxyOn) {
         return (proxyOn || AntiBlockPrefs.isEnabled(context)) ? 1 : 2;
     }
