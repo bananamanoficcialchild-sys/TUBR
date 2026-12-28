@@ -234,20 +234,6 @@ def main():
     settings_descs = [n.attrib.get("content-desc", "").strip() for n in root_top.iter("node") if n.attrib.get("content-desc", "").strip()]
     bad_settings = [t for t in (settings_texts + settings_descs) if re.search(r"new\s*tube", t, re.I)]
     assert not bad_settings, f"Found leftover NewTube branding on Settings screen: {bad_settings}"
-    if not any("tubr" in t.lower() for t in settings_texts) and args.developer_build:
-        adb("shell", "input", "swipe", "540", "1400", "540", "600", "300")
-        time.sleep(1.0)
-        scrolled_texts = find_all_texts(dump_ui())
-        assert any("tubr" in t.lower() for t in scrolled_texts), (
-            f"Expected 'Tubr' branding visible after scrolling developer Settings screen! Visible: {scrolled_texts[:30]}"
-        )
-        # Scroll back up so Anti-block / Bypass strategy / Benchmark rows are visible for assertions & tap.
-        adb("shell", "input", "swipe", "540", "600", "540", "1400", "300")
-        time.sleep(1.0)
-        root_top = dump_ui()
-        settings_texts = find_all_texts(root_top)
-    else:
-        assert any("tubr" in t.lower() for t in settings_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {settings_texts[:30]}"
     ab_node = find_node_by_text(root_top, "Anti-block")
     assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {settings_texts[:30]}"
     strat_node = find_node_by_text(root_top, "Bypass strategy")
@@ -259,6 +245,27 @@ def main():
     else:
         assert bench_node is None, f"Normal build must NOT show 'Benchmark all techniques' row! Visible: {settings_texts[:30]}"
         print("[OK] Normal build confirmed: zero benchmark clutter on Settings.")
+    if not any("tubr" in t.lower() for t in settings_texts) and args.developer_build:
+        # Developer benchmark row pushes Appearance ('System · Tubr · Liquid Glass') just below the initial fold.
+        scroll_down()
+        scrolled_root = dump_ui()
+        scrolled_texts = find_all_texts(scrolled_root)
+        bad_scrolled = [t for t in scrolled_texts if re.search(r"new\s*tube", t, re.I)]
+        assert not bad_scrolled, f"Found leftover NewTube branding after scrolling Settings: {bad_scrolled}"
+        assert any("tubr" in t.lower() for t in scrolled_texts), (
+            f"Expected 'Tubr' branding visible on Settings screen! Visible: {(settings_texts + scrolled_texts)[:40]}"
+        )
+        # Scroll back up so Step [6/7] taps Anti-block cleanly.
+        size_out = adb("shell", "wm", "size").stdout
+        m = re.search(r"(\d+)x(\d+)", size_out)
+        w, h = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
+        adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.25)), str(w // 2), str(int(h * 0.78)), "400")
+        time.sleep(1.0)
+        root_top = dump_ui()
+        ab_node = find_node_by_text(root_top, "Anti-block")
+        assert ab_node is not None, "Expected 'Anti-block' after scrolling back up!"
+    else:
+        assert any("tubr" in t.lower() for t in settings_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {settings_texts[:30]}"
     assert_bottom_nav_compact(root_top, "settings opened")
     root = root_top
     print("[OK] Found 'Anti-block', 'Bypass strategy' + 'Tubr' branding and zero 'NewTube' text on top-level Settings!")
@@ -453,6 +460,10 @@ def main():
     assert any("Стратегия обхода" in t for t in ru_texts), (
         f"Expected Russian 'Стратегия обхода' row on Settings screen! Got: {ru_texts[:30]}"
     )
+    if args.developer_build:
+        assert any("Бенчмарк всех техник" in t for t in ru_texts), (
+            f"Expected Russian 'Бенчмарк всех техник' row on developer Settings screen! Got: {ru_texts[:30]}"
+        )
     forbidden_en = [
         "Connection & bypass",
         "Look & feel",
@@ -464,6 +475,7 @@ def main():
         "Nerd stuff",
         "Anti-block",
         "Bypass strategy",
+        "Benchmark all techniques (export file)",
     ]
     leftovers = [t for t in ru_texts if t in forbidden_en]
     assert not leftovers, f"Found untranslated English labels in Russian Settings: {leftovers}. All visible: {ru_texts[:30]}"
