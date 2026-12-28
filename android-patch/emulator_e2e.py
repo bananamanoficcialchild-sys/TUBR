@@ -234,7 +234,20 @@ def main():
     settings_descs = [n.attrib.get("content-desc", "").strip() for n in root_top.iter("node") if n.attrib.get("content-desc", "").strip()]
     bad_settings = [t for t in (settings_texts + settings_descs) if re.search(r"new\s*tube", t, re.I)]
     assert not bad_settings, f"Found leftover NewTube branding on Settings screen: {bad_settings}"
-    assert any("tubr" in t.lower() for t in settings_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {settings_texts[:30]}"
+    if not any("tubr" in t.lower() for t in settings_texts) and args.developer_build:
+        adb("shell", "input", "swipe", "540", "1400", "540", "600", "300")
+        time.sleep(1.0)
+        scrolled_texts = find_all_texts(dump_ui())
+        assert any("tubr" in t.lower() for t in scrolled_texts), (
+            f"Expected 'Tubr' branding visible after scrolling developer Settings screen! Visible: {scrolled_texts[:30]}"
+        )
+        # Scroll back up so Anti-block / Bypass strategy / Benchmark rows are visible for assertions & tap.
+        adb("shell", "input", "swipe", "540", "600", "540", "1400", "300")
+        time.sleep(1.0)
+        root_top = dump_ui()
+        settings_texts = find_all_texts(root_top)
+    else:
+        assert any("tubr" in t.lower() for t in settings_texts), f"Expected 'Tubr' branding visible on Settings screen! Visible: {settings_texts[:30]}"
     ab_node = find_node_by_text(root_top, "Anti-block")
     assert ab_node is not None, f"Expected 'Anti-block' visible right on top-level Settings screen! Visible: {settings_texts[:30]}"
     strat_node = find_node_by_text(root_top, "Bypass strategy")
