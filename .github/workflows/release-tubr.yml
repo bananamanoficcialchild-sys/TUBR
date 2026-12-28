@@ -10,7 +10,7 @@ on:
       new_tag:
         description: 'New TUBR release tag to publish'
         required: false
-        default: 'v1.0.21'
+        default: 'v1.0.23'
       antiblock_only:
         description: 'Only notify users who have Anti-block enabled (uses separate Anti-block hash in tubr.json)'
         type: boolean
@@ -271,10 +271,11 @@ jobs:
               updated.setdefault("package", {})["antiblock"] = ab_entry
           else:
               changelog = [
-                  "Added opt-in \"Developer updates\" toggle in Settings -> Advanced (OFF by default, localized across all 14 languages + English) to receive experimental anti-block & benchmark builds without affecting normal users.",
-                  "Added DNS-over-TCP (TCP:53) fallback inside DoHResolver for networks that hijack UDP:53 and block DoH/DoT.",
-                  "Added native post-connect TCP_MAXSEG / TCP_WINDOW_CLAMP hooks and non-root ICMP AutoTTL support inside libciadpi.so.",
-                  "Normal users see zero experimental benchmark clutter and keep everything from v1.0.20 (auto-pausing Shorts when off-screen, Top 5 fast strategies, bottom accent bar, outward T rays, 9 themes, 14-language UI & Settings)."
+                  "Upgraded Anti-block Top 5 strategies strictly from real-world Russian cellular v2 benchmark data (93 tested, 15 passed 3/3 with zero 192 KiB stalls).",
+                  "New #1 default: Dense Step Split 1:8:1 + TLSRec (206 ms web / 245 ms GGC, 179/434 KB/s), plus IPv4-only (-X) enforced across all strategies (cuts GGC latency by 90 ms).",
+                  "Added OOB 1 + End-of-SNI TLSRec (fastest GGC ping: 242 ms), native Kernel MSS=128 + Step Split (PQ-TLS ready), and a rebuilt 4-family Smart Multi-Chain auto-failover.",
+                  "Removed broken Quad9 DoH (HTTP 505) & blocked Mullvad; prioritized verified fast Russian DoH (AdGuard, Google, OpenDNS) and fastest TCP:53 fallback order (Google 123 ms, AdGuard 128 ms, Quad9 133 ms).",
+                  "Clean public build (zero benchmark UI clutter) preserving Settings -> Advanced -> Developer updates toggle and everything from v1.0.21/v1.0.20."
               ]
               updated = {"package": pkg}
               updated[ver] = {
@@ -297,7 +298,7 @@ jobs:
       - name: Publish TUBR GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.21' }}
+          NEW_TAG: ${{ github.event.inputs.new_tag || 'v1.0.23' }}
           ANTIBLOCK_ONLY: ${{ github.event.inputs.antiblock_only || 'false' }}
           DEVELOPER_ONLY: ${{ github.event.inputs.developer_only || 'false' }}
         run: |
@@ -358,11 +359,16 @@ jobs:
             gh release upload "$LATEST_PUBLIC_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber "$RUNNER_TEMP/out/tubr.json"
           else
             NOTES="$(cat <<EOF
-          ### What's New in **Tubr \`$VER\`** — Developer Updates Channel & Anti-DPI Foundation
-          - **Opt-in Developer updates toggle:** added **Settings → Advanced → Developer updates** (**OFF by default**, localized across all 14 languages + English). Only users who explicitly enable this toggle receive experimental benchmark & anti-DPI builds; normal users stay on clean public releases.
-          - **Clean normal-user build:** zero experimental benchmark clutter in Settings, keeping the fast Top 5 production strategies and full **v1.0.20** feature set unchanged.
-          - **DNS-over-TCP (\`TCP:53\`) fallback:** added RFC 1035 TCP DNS fallback inside \`DoHResolver\` for networks that hijack UDP:53 and block DoH/DoT.
-          - **Native kernel hook foundation:** added post-connect \`TCP_MAXSEG\` / \`TCP_WINDOW_CLAMP\` hooks and non-root ICMP \`AutoTTL\` probe inside \`libciadpi.so\`.
+          ### What's New in **Tubr \`$VER\`** — Tuned from Real-World Russian Cellular v2 Benchmark
+          - **Top 5 rebuilt from 93 real-world tests (15 passed 3/3, zero 192 KiB stalls):**
+            1. **Dense Step Split 1:8:1 + TLSRec** (*NEW default*, Score 2785, 206 ms web / 245 ms GGC, **179/434 KB/s**)
+            2. **Wide Step Split 5:8:2 (IPv4) + TLSRec** (Score 2778, 221 ms web / 250 ms GGC, **163/428 KB/s**)
+            3. **OOB 1 + End-of-SNI TLSRec** (Score 2709, **fastest GGC ping: 242 ms**, 129/358 KB/s)
+            4. **Kernel MSS 128 + Step Split** (Score 2703, post-connect \`TCP_MAXSEG=128\` for PQ-TLS, 140/360 KB/s)
+            5. **Smart Multi-Chain (Auto)** (rebuilt 4-family failover: Dense Step Split → OOB+End-SNI → Flowseal MultiRec → Disorder+End-SNI)
+          - **IPv4-only (\`-X\`) enforced on all strategies:** cuts GGC ping by ~90 ms by blocking broken carrier IPv6 leaks.
+          - **Optimized Russian DNS order:** removed broken Quad9 DoH (HTTP 505) and blocked Mullvad; prioritizes AdGuard, Google, and OpenDNS DoH plus fastest \`TCP:53\` fallback (Google 123 ms, AdGuard 128 ms, Quad9 133 ms).
+          - **Clean public build:** zero experimental benchmark clutter, keeping **Settings → Advanced → Developer updates** (OFF by default) and everything from **v1.0.21 / v1.0.20**.
           - **Permanent signing key:** SHA-256 \`01:70:8B:68:5E:6D:FD:2E:0C:54:DB:DA:64:FA:23:44:85:A4:44:BD:4E:10:6C:6B:73:DA:C7:BB:2A:1F:77:93\`.
 
           ### Direct Downloads

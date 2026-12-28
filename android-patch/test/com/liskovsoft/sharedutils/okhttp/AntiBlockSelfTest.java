@@ -646,19 +646,24 @@ public final class AntiBlockSelfTest {
         assertTrue("native ciadpi must be available in host test", NativeCiadpi.isAvailable());
         List<AntiBlockStrategies.Strategy> all = AntiBlockStrategies.all();
         assertEquals("expected 5 total strategies", 5, all.size());
-        assertEquals("default strategy must be step_split_wide", "step_split_wide", AntiBlockStrategies.defaultStrategy().id);
-        assertEquals("removed strategy falls back to step_split_wide", "step_split_wide", AntiBlockStrategies.byId("deep_disorder").id);
+        assertEquals("default strategy must be step_split_dense", "step_split_dense", AntiBlockStrategies.defaultStrategy().id);
+        assertEquals("removed strategy falls back to step_split_dense", "step_split_dense", AntiBlockStrategies.byId("deep_disorder").id);
         int nativeCount = 0;
         for (AntiBlockStrategies.Strategy s : all) {
+            boolean hasNoIpv6 = false;
             for (String arg : s.getArgs()) {
                 assertTrue("strategy " + s.id + " must not use -S/--md5sig",
                         !"-S".equals(arg) && !arg.startsWith("-S") && !"--md5sig".equals(arg));
                 assertTrue("strategy " + s.id + " must not use -Y/--drop-sack",
                         !"-Y".equals(arg) && !arg.startsWith("-Y") && !"--drop-sack".equals(arg));
+                if ("-X".equals(arg)) {
+                    hasNoIpv6 = true;
+                }
             }
             if (!s.useNativeCiadpi) {
                 continue;
             }
+            assertTrue("strategy " + s.id + " must include -X (IPv4-only)", hasNoIpv6);
             nativeCount++;
             int port = NativeCiadpi.restartWithArgs(s.getArgs());
             assertTrue("strategy " + s.id + " must bind cleanly (port=" + port + ")", port > 0);

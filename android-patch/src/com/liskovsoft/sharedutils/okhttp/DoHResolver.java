@@ -58,12 +58,11 @@ public final class DoHResolver implements Dns {
 
     private static final String[] DOH_ENDPOINTS = {
             "https://94.140.14.14/dns-query",
-            "https://94.140.15.15/dns-query",
-            "https://9.9.9.9/dns-query",
-            "https://149.112.112.112/dns-query",
             "https://8.8.8.8/dns-query",
+            "https://208.67.222.222/dns-query",
+            "https://94.140.15.15/dns-query",
             "https://8.8.4.4/dns-query",
-            "https://194.242.2.2/dns-query",
+            "https://208.67.220.220/dns-query",
             "https://1.1.1.1/dns-query",
             "https://1.0.0.1/dns-query",
     };
@@ -76,9 +75,9 @@ public final class DoHResolver implements Dns {
     };
 
     private static final String[] TCP_DNS_SERVERS = {
+            "8.8.8.8",
             "94.140.14.14",
             "9.9.9.9",
-            "8.8.8.8",
             "1.1.1.1",
     };
 
