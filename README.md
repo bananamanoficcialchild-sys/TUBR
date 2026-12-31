@@ -4,6 +4,17 @@
   <img src="assets/tubr-logo.png" width="128" height="128" alt="TUBR logo" />
 </p>
 
+<p align="center">
+  <a href="https://github.com/bananamanoficcialchild-sys/TUBR/releases/latest/download/TUBR_latest_arm64-v8a.apk">
+    <img src="assets/download-tubr-button.svg" alt="Download TUBR · Latest APK" width="300" height="52" />
+  </a>
+</p>
+<p align="center">
+  <a href="https://github.com/bananamanoficcialchild-sys/TUBR/releases/latest/download/TUBR_latest_universal.apk">Universal APK (older / 32-bit)</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/bananamanoficcialchild-sys/TUBR/releases/latest">Latest Release Notes</a>
+</p>
+
 **TUBR** is a standalone, side-by-side Android build based on NewTube `v1.17.35` with a minimalist geometric logo, a **permanent signing key** (so future updates always install cleanly right on top), an upgraded built-in **Anti-block** DPI bypass engine, and **gated Anti-block-only updates**.
 
 - **Package ID:** `io.github.bananamanoficcialchild.tubr` *(installs right alongside NewTube without replacing or modifying it)*

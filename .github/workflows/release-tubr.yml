@@ -376,12 +376,16 @@ jobs:
           - **Universal:** \`TUBR_${VER}_universal.apk\`
           EOF
           )"
+            cp "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" "$RUNNER_TEMP/out/TUBR_latest_arm64-v8a.apk"
+            cp "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" "$RUNNER_TEMP/out/TUBR_latest_universal.apk"
             if gh release view "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR > /dev/null 2>&1; then
               gh release upload "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --clobber \
                 "$RUNNER_TEMP/out/TUBR_${VER}_arm64-v8a.apk" \
                 "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
                 "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
                 "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/TUBR_latest_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_latest_universal.apk" \
                 "$RUNNER_TEMP/out/tubr.json"
               gh release edit "$NEW_TAG" --repo bananamanoficcialchild-sys/TUBR --latest --title "TUBR $VER" --notes "$NOTES"
             else
@@ -390,6 +394,8 @@ jobs:
                 "$RUNNER_TEMP/out/TUBR_${VER}_armeabi-v7a.apk" \
                 "$RUNNER_TEMP/out/TUBR_${VER}_x86.apk" \
                 "$RUNNER_TEMP/out/TUBR_${VER}_universal.apk" \
+                "$RUNNER_TEMP/out/TUBR_latest_arm64-v8a.apk" \
+                "$RUNNER_TEMP/out/TUBR_latest_universal.apk" \
                 "$RUNNER_TEMP/out/tubr.json"
             fi
           fi

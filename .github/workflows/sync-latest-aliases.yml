@@ -1,0 +1,41 @@
+name: Sync Latest APK Aliases
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to alias (blank = current latest public release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  sync-aliases:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy and upload TUBR_latest_*.apk aliases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG}"
+          if [ -z "$TAG" ]; then
+            TAG="$(gh release view --repo bananamanoficcialchild-sys/TUBR --json tagName --jq '.tagName')"
+          fi
+          VER="${TAG#v}"
+          echo "Syncing latest APK aliases for $TAG (version $VER)"
+          mkdir -p /tmp/aliases
+          gh release download "$TAG" --repo bananamanoficcialchild-sys/TUBR \
+            -p "TUBR_${VER}_arm64-v8a.apk" \
+            -p "TUBR_${VER}_universal.apk" \
+            -D /tmp/aliases --clobber
+          cp "/tmp/aliases/TUBR_${VER}_arm64-v8a.apk" /tmp/aliases/TUBR_latest_arm64-v8a.apk
+          cp "/tmp/aliases/TUBR_${VER}_universal.apk" /tmp/aliases/TUBR_latest_universal.apk
+          ls -lh /tmp/aliases/
+          gh release upload "$TAG" --repo bananamanoficcialchild-sys/TUBR --clobber \
+            /tmp/aliases/TUBR_latest_arm64-v8a.apk \
+            /tmp/aliases/TUBR_latest_universal.apk
+          rm -rf /tmp/aliases
